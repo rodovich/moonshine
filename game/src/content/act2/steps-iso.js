@@ -115,10 +115,11 @@ function build(g) {
   // full storey here would stand in front of landing 4 and hide it, at the map's near edge.)
   for (let x = 0; x < W; x++) {
     if (x === 6 || x === 7) continue;
-    S.column(x, 41, 0, [], [], ['pave_nw', 0]);
+    S.column(x, 41, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], x === W - 1 ? [['retain_e', 40], ['retain_e', 40], ['retain_e', 40]] : [], ['pave_nw', 0]);
     S.prop('cistern', 'parapet_x', x, 41, 0);
   }
   S.floor(6, 41, 2, 1, { kind: 'pave_shade' });
+  for (const x of [6, 7]) S.column(x, 41, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
 
   // ---- The town either side of the Steps, stepping down the hill with them (the
   // houses at the edges have their own faces).

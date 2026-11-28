@@ -64,6 +64,7 @@ function build(g) {
   stairWell(S, { xs: [27, 28], rows: [[13, 0], [14, -40], [15, -80]], floor: -160 });
   // The town beyond the street's east end.
   townBeyond(S, { side: 'east', x: W - 1, y0: 5, y1: 12 });
+  townBeyond(S, { side: 'east', x: W - 1, y0: 13, y1: 17, z: -40, faces: false });
   for (const x of [27, 28]) {
     S.stairs(x, 13, { dir: 'down', z: 0 });
     S.stairs(x, 14, { dir: 'down', z: -40 });
