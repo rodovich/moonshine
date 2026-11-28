@@ -82,14 +82,17 @@ export function yard({ seed = 0, base = '#c8a878' } = {}) {
  * wall stands on ('n', 'w'): the water darkens in the wall's shadow and carries a broken, wavering
  * pale reflection of the stone along it.
  */
-export function water({ t = 0, edge = null } = {}) {
+export function water({ t = 0, edge = null, px = 0, py = 0 } = {}) {
+  // (px, py): which tile of a 4×4 block this is; the glint patches are laid over the whole block.
   const f = (x, y) => (vnoise((x + 0.5) * 3 + t * 2, (y + 0.5) * 3, t * 3, 3) - 0.5) * 0.02 + (vnoise((x + 0.5) * 9, (y + 0.5) * 9 - t * 3, 1, 9) - 0.5) * 0.008;
   const mt = mat((x, y) => {
     const n = vnoise((x + 0.5) * 4 + t, (y + 0.5) * 4, 7, 4);
     let c = mix(hex('#1e4a52'), hex('#3a7a80'), n * 0.6);
-    // Sparse ripple highlights: short bright crests that drift with the phase.
+    // Ripple glints, gathered in a few drifting patches with calm water between (an even field of
+    // them read as static). The patch noise repeats every 4 tiles, so a patch spans several.
+    const patch = vnoise((x + 0.5 + px) * 0.75 + t * 0.75, (y + 0.5 + py) * 0.75, 9, 3);
     const r = vnoise((x + 0.5) * 10 + t * 3, (y + 0.5) * 24 - t * 2, 3, 10);
-    if (r > 0.8) c = mix(c, hex('#cfe6e6'), Math.min(1, (r - 0.8) * 6));
+    if (patch > 0.62 && r > 0.84) c = mix(c, hex('#cfe6e6'), Math.min(1, (r - 0.84) * 7));
     if (edge) {
       const d = edge === 'n' ? y + 0.5 : x + 0.5; // distance from the wall
       const u = edge === 'n' ? x : y;
@@ -457,4 +460,22 @@ export function moonEyeStone({ lit = false } = {}) {
     cylinder(0.11, -0.03, 0.002, rim, 0.01),
     intersect(sphere(0.085, glass), boxAt(-0.1, -0.1, -0.01, 0.1, 0.1, 0.05, glass)),
   );
+}
+
+/**
+ * The piano's scrape across the paving (a decal over the floor, nothing else): two pale gouges a
+ * castor-width apart, dark at their edges. 'x' runs along x, 'y' along y, 'turn' comes in along x
+ * from the west and turns to leave south.
+ */
+export function scrape(kind = 'x') {
+  const pale = hex('#efe6d2'), dark = hex('#9a8a70');
+  // Distance from the nearer track's center line, in the tile's local coordinates.
+  const dist = (x, y) => {
+    if (kind === 'x') return Math.min(Math.abs(y + 0.2), Math.abs(y - 0.2)) + 0.004 * Math.sin(x * 37);
+    if (kind === 'y') return Math.min(Math.abs(x + 0.2), Math.abs(x - 0.2)) + 0.004 * Math.sin(y * 37);
+    const r = Math.hypot(x + 0.5, y - 0.5); // arcs about the tile's south-west corner
+    return Math.min(Math.abs(r - 0.3), Math.abs(r - 0.7));
+  };
+  const m = mat((x, y) => (dist(x, y) < 0.022 ? pale : dark), { tag: 'floor', spec: 0.1 });
+  return custom((x, y, z) => Math.max(dist(x, y) - 0.034, Math.abs(x) - 0.5, Math.abs(y) - 0.5, Math.abs(z - 0.002) - 0.002), [-0.5, -0.5, 0, 0.5, 0.5, 0.005], m);
 }

@@ -3,8 +3,9 @@
 //
 // Frame names:
 //   Floors (64×32 diamonds, h 0): pave_<q>, pave2_<q> (q = nw|ne|sw|se, a 2×2 macro), pave_shade,
-//     pave_crack, pave_moon_eye, pave_moon_eye_lit, cobble_0..3, yard_0..2, water_0..2 (anim water),
+//     pave_crack, pave_moon_eye, pave_moon_eye_lit, scrape_x/_y/_turn (decals: the piano's gouges, over paving), cobble_0..3, yard_0..2, water_0..2 (anim water),
 //     water_n_*, water_w_* (anims water_n, water_w: water with a quay wall to its north or west)
+//     water[_n|_w]_p<0..15> (anims): position variants of a 4×4 block; iso-kit's done() swaps them in for water, water_n, water_w
 //   Ground storeys (96 px, with a plinth): w_<plaster>_s_<kind> on a south face, w_<plaster>_e_<kind> on an east face
 //     s kinds: plain window window_box window_closed door shop arch pipe (a drainpipe) blind (a walled-up arch); e kinds: plain window window_closed door
 //   Upper storeys (96 px): u_<plaster>_s_<kind> (plain window window_box window_closed balcony pipe blind), u_<plaster>_e_<kind> (plain window window_closed)
@@ -62,11 +63,15 @@ export default {
     }
     out.push(floor('pave_shade', () => T.flagstones({ q: 'nw', variant: 'shade' })));
     out.push(floor('pave_crack', () => T.flagstones({ q: 'se', variant: 'crack' })));
+    // The piano's scrape on Lamp Street: decals over the paving (layer 0, after the floor).
+    for (const k of ['x', 'y', 'turn']) out.push(floor(`scrape_${k}`, () => T.scrape(k)));
     // The moon-eyes set in the Crown's paving (CROWN_MOON_EYES); lit from Act 3 at dusk.
     out.push(floor('pave_moon_eye', () => T.moonEyeStone()), floor('pave_moon_eye_lit', () => T.moonEyeStone({ lit: true })));
     for (let s = 0; s < 4; s++) out.push(floor(`cobble_${s}`, () => cobbles({ seed: s })));
     for (let s = 0; s < 3; s++) out.push(floor(`yard_${s}`, () => T.yard({ seed: s })));
     for (let i = 0; i < 3; i++) out.push(floor(`water_${i}`, () => T.water({ t: i / 3 })));
+    // The same in a 4×4 block of position variants, so glint patches run across tiles (iso-kit's done() picks them).
+    for (const e of ['', '_n', '_w']) for (let p = 0; p < 16; p++) for (let i = 0; i < 3; i++) out.push(floor(`water${e}_p${p}_${i}`, () => T.water({ t: i / 3, edge: e ? e[1] : null, px: p % 4, py: p >> 2 })));
     // Water along a quay wall to its north or west: darker in the wall's shadow, the stone reflected.
     for (const e of ['n', 'w']) for (let i = 0; i < 3; i++) out.push(floor(`water_${e}_${i}`, () => T.water({ t: i / 3, edge: e })));
 
@@ -126,6 +131,7 @@ export default {
     water: { frames: ['water_0', 'water_1', 'water_2'], ms: 300 },
     water_n: { frames: ['water_n_0', 'water_n_1', 'water_n_2'], ms: 300 },
     water_w: { frames: ['water_w_0', 'water_w_1', 'water_w_2'], ms: 300 },
+    ...Object.fromEntries(['', '_n', '_w'].flatMap((e) => Array.from({ length: 16 }, (_, p) => [`water${e}_p${p}`, { frames: [0, 1, 2].map((i) => `water${e}_p${p}_${i}`), ms: 300 }]))),
   },
 };
 void union;

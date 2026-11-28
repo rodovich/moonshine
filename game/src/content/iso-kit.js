@@ -114,18 +114,15 @@ export function isoScene() {
       if (roof === 'flat') S.roofDressing(x0, y0, w, d, z + H, { plaster, props: roofProps });
     },
     /**
-     * A flat roof's parapet round the block's edge, and a few things on the roof (chimneys, a
+     * A flat roof's parapet along the block's front edges, and a few things on the roof (chimneys, a
      * Moonshine basin, a water tank, a hatch, a pot), chosen and placed by the block's position.
      */
     roofDressing(x0, y0, w, d, z, { plaster = 'white', props = true } = {}) {
-      for (let x = x0; x < x0 + w; x++) {
-        add(T, `parapet_${plaster}_n`, x, y0, z, 1, 1, 1);
-        add(T, `parapet_${plaster}_s`, x, y0 + d - 1, z, 1, 1, 1);
-      }
-      for (let y = y0; y < y0 + d; y++) {
-        add(T, `parapet_${plaster}_w`, x0, y, z, 1, 1, 1);
-        add(T, `parapet_${plaster}_e`, x0 + w - 1, y, z, 1, 1, 1);
-      }
+      // The front edges only (south and east). The engine picks a piece by its bounding box, and a
+      // north or west parapet's box reaches up over the tiles behind the house, where it took clicks
+      // meant for the floor and people there (the Hundred Steps' Counting Woman).
+      for (let x = x0; x < x0 + w; x++) add(T, `parapet_${plaster}_s`, x, y0 + d - 1, z, 1, 1, 1);
+      for (let y = y0; y < y0 + d; y++) add(T, `parapet_${plaster}_e`, x0 + w - 1, y, z, 1, 1, 1);
       if (!props || w * d < 2) return;
       const kinds = ['roof_chimney_0', 'roof_basin', 'roof_tank', 'roof_chimney_1', 'roof_hatch', 'pot_geranium', 'roof_basin'];
       const n = Math.min(4, 1 + Math.floor((w * d) / 6));
@@ -263,7 +260,14 @@ export function isoScene() {
         const [dir, x, y, top] = d.face;
         const front = floorTop.get(dir === 's' ? key(x, y + 1) : key(x + 1, y));
         return !(front >= top);
-      }).map(({ face, ...d }) => d);
+      }).map(({ face, ...d }) => {
+        // Water tiles take their place in the water's 4×4 block, so its glint patches run across tiles.
+        if (d.s === T && /^water(_[nw])?$/.test(d.f)) {
+          const x = Math.floor(d.x - d.fw / 2), y = Math.floor(d.y - d.fd / 2);
+          return { ...d, f: `${d.f}_p${(((x % 4) + 4) % 4) + (((y % 4) + 4) % 4) * 4}` };
+        }
+        return d;
+      });
     },
   };
   return S;
