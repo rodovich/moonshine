@@ -151,7 +151,7 @@ export const goatPathMap = composedMap(compose, {
         if (e.facing === 'up') e.facing = 'down';
         g.pose(e, 'eat');
         if (g.random(0, 2) === 0) g.sfx('goat', { volume: 0.4 });
-        setTimeout(() => { if (e.pose) e.setPose(null); }, 2200);
+        g.after(2.2, () => { if (e.pose) e.setPose(null); });
       },
     },
   ],

@@ -26,8 +26,8 @@ From the design: `act2.started`, `movers.met`, `piano.slid`, `got.crowbar`, `tou
 ## Jumping to a moment
 
 - Arriving on Lamp Street from the opening: `?map=lamp_street&x=3&y=1&facing=down&items=moon_chart,soap`
-- The Steps, ready to grease the piano: `?map=hundred_steps&x=8&y=38&flags=act2.started,n.stepsArrived,movers.met&items=soap,hat`
-- The Square after the slide: `?map=fountain_square&x=11&y=4&flags=act2.started,piano.slid,got.crowbar&items=crowbar,hat`
+- The Steps, ready to grease the piano: `?map=hundred_steps&x=8&y=38&flags=act2.started,n.stepsArrived,movers.met&items=soap`
+- The Square after the slide: `?map=fountain_square&x=11&y=4&flags=act2.started,piano.slid,got.crowbar&items=crowbar`
 - Ready to open the step: `?map=hundred_steps&x=9&y=18&facing=down&flags=act2.started,n.stepsArrived,piano.slid,got.crowbar,counter.left&items=crowbar,guidebook`
 - The Goat Path from Lamp Street: `?map=goat_path&x=13&y=2&flags=act2.started`
 - The Harbor, with the moon chart for Mott: `?map=harbor&x=12&y=7&flags=act2.started&items=moon_chart`

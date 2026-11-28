@@ -247,14 +247,23 @@ export class IsoRenderer {
         const ac = d.x - d.y; // the anchor's column (x - y), in tiles
         const c0 = d.x0 - (d.y0 + d.fd - 1);
         const c1 = d.x0 + d.fw - 1 - d.y0;
-        for (let c = c0; c <= c1; c++) {
+        // The front tile of diagonal c (the largest x + y on it).
+        const front = (c) => {
           let key = -Infinity;
           for (let y = d.y0; y < d.y0 + d.fd; y++) {
             const x = c + y;
             if (x >= d.x0 && x < d.x0 + d.fw) key = Math.max(key, x + y);
           }
-          const mid = (c - ac) * HW; // the column's center, from the anchor, in px
-          items.push({ type: 'd', key, order: d.layer, d, strip: [c === c0 ? -1e4 : mid - HW / 2, c === c1 ? 1e4 : mid + HW / 2] });
+          return key;
+        };
+        // Strips run from one diagonal's center to the next, the span of a
+        // tile's south or east wall face, and sort with the nearer of the two
+        // (so a hipped roof's eave stays over the wall faces under it).
+        for (let c = c0 - 1; c <= c1; c++) {
+          const key = Math.max(c >= c0 ? front(c) : -Infinity, c + 1 <= c1 ? front(c + 1) : -Infinity);
+          const left = c < c0 ? -1e4 : (c - ac) * HW;
+          const right = c + 1 > c1 ? 1e4 : (c + 1 - ac) * HW;
+          items.push({ type: 'd', key, order: d.layer, d, strip: [left, right] });
         }
       }
     }
@@ -314,6 +323,8 @@ export class IsoRenderer {
     // feet (a parapet in front of her hides her feet, as it should).
     const body = pr && { x: pr.x, y: pr.y, w: pr.w, h: Math.round(pr.h * 0.6) };
     this.hits = [];
+    const drawnThings = []; // interactable entities drawn so far
+    const ghosts = new Set(); // ...and the ones something in front hides
     let hidden = false;
     let drawnPlayer = false;
     let shadowsDone = !scene;
@@ -326,6 +337,13 @@ export class IsoRenderer {
       }
       if (it.type === 'd') {
         this.drawDrawable(ctx, it.d, ms, cut.has(it), it.strip);
+        // Something to click (the movers' crowbar) hidden behind this piece shows through it.
+        if (it.d.layer >= 0.1 && it.d.rect) {
+          for (const e of drawnThings) {
+            if (ghosts.has(e) || !(it.d.x0 + it.d.fw - 1 >= e.x && it.d.y0 + it.d.fd - 1 >= e.y)) continue;
+            if (overlap(stripRect(it.d.rect, it.strip), e.isoRect)) ghosts.add(e);
+          }
+        }
         // A prop drawn over her: her outline shows through it.
         if (drawnPlayer && body && it.d.layer >= 1 && it.d.rect && overlap(stripRect(it.d.rect, it.strip), body)) hidden = true;
       }
@@ -339,12 +357,14 @@ export class IsoRenderer {
       else {
         this.drawEntity(ctx, world, it.e, ms);
         if (it.e === p) drawnPlayer = true;
+        else if (it.e.isoRect && isInteractable(it.e)) drawnThings.push(it.e);
         else if (drawnPlayer && body && it.e.isoRect && overlap(it.e.isoRect, body)) hidden = true;
       }
     }
     this.drawMarker(ctx, world);
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
+    for (const e of ghosts) this.drawGhost(ctx, e);
   }
 
   screenY(world, it) {
@@ -560,6 +580,7 @@ export class IsoRenderer {
       if (cut.has(it)) continue;
       if (it.type === 'd') {
         if (it.d.layer < 0.1) continue;
+        if (it.strip && it.strip[0] > -1e4) continue; // a piece in columns: its shadow once, with its first
         const sheet = isoSheet(it.d.s);
         if (!sheet) continue;
         const f = sheet.m.anims && sheet.m.anims[it.d.f] ? sheet.frameAt(it.d.f, ms) : sheet.frame(it.d.f);

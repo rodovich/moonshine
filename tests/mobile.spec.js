@@ -1,5 +1,5 @@
 // Touch-only play on a phone-sized screen, portrait and landscape.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { boot, snap, waitIdle, waitText, waitFor, tapTile, shot } from './helpers.js';
 
 async function tapGame(page, gx, gy) {

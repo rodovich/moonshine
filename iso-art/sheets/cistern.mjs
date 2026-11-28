@@ -51,11 +51,12 @@ function tubSitting(state, t) {
 // Parapet runs: each piece casts its shadow with its neighbors in place and keeps
 // only its own share (traced back along the light to the wall's line), so a run's
 // shadow is one continuous band. The light falls 0.75 east and 0.55 north per unit of height.
-function runShadow(dir, build) {
+function runShadow(dir, build, o = 0) {
+  // o: the wall's line off the tile's center (y for a run along x, x for one along y).
   const run = union([-2, -1, 0, 1, 2].map((k) => (dir === 'x' ? move(build(), k, 0, 0) : move(build(), 0, k, 0))));
   const clip = dir === 'x'
-    ? (gx, gy) => Math.abs(gx + (0.75 * gy) / 0.55) < 0.5
-    : (gx, gy) => Math.abs(gy + (0.55 * gx) / 0.75) < 0.5;
+    ? (gx, gy) => Math.abs(gx + (0.75 * (gy - o)) / 0.55) < 0.5
+    : (gx, gy) => Math.abs(gy + (0.55 * (gx - o)) / 0.75) < 0.5;
   return { shadowScene: run, shadowClip: clip };
 }
 const runProp = (name, dir, build, h) => frame(name, build, { post: POST.arch, shadow: true, fp: [1, 1], h, render: runShadow(dir, () => parapet(dir, dir === 'y' && h < 30 ? 0.55 : 0.9, h < 30 ? { thick: 0.28 } : {})) });
@@ -99,6 +100,14 @@ export default {
     // ---- Roof terraces: parapets (36 px), the low wall (22 px), sighting pins, stairs, pent roof
     out.push(runProp('parapet_x', 'x', () => parapet('x', 0.9), 36));
     out.push(runProp('parapet_y', 'y', () => parapet('y', 0.9), 36));
+    // The same standing at one edge of its tile (parapet_x_n at the north edge, _s south; parapet_y_w at the
+    // west edge, _e east). Along a walkway, use the one on the walkway's side: the wall then stands close
+    // enough to cover the legs of someone walking beside it, so they read as behind it, not on it.
+    for (const [n, dir, o] of [['parapet_x_n', 'x', -0.35], ['parapet_x_s', 'x', 0.35], ['parapet_y_w', 'y', -0.35], ['parapet_y_e', 'y', 0.35]]) {
+      // (A run along y is built along x and turned a quarter: its y offset becomes −x.)
+      const off = dir === 'x' ? o : -o;
+      out.push(frame(n, () => parapet(dir, 0.9, { offset: off }), { post: POST.arch, shadow: true, fp: [1, 1], h: 36, render: runShadow(dir, () => parapet(dir, 0.9, { offset: off }), o) }));
+    }
     out.push(prop('parapet_pier', () => parapetPier(0.95), [1, 1], 38, { shadow: true, post: POST.arch }));
     out.push(runProp('parapet_y_pin', 'y', () => union(parapet('y', 0.9), move(sightPin('blade'), 0, 0, 0.9)), 58));
     out.push(runProp('lowwall_y', 'y', () => parapet('y', 0.55, { thick: 0.28 }), 22));
@@ -186,6 +195,13 @@ export default {
     out.push(prop('lowhouse_flat_3x2', () => lowHouse({ w: 3, d: 2, roof: 'flat', color: COLORS.rose }), [3, 2], 70, { shadow: false, post: POST.arch }));
     out.push(prop('lowhouse_flat_1x2', () => lowHouse({ w: 1, d: 2, roof: 'flat', color: COLORS.ochre }), [1, 2], 70, { shadow: false, post: POST.arch }));
     out.push(prop('lowhouse_terra_1x2', () => lowHouse({ w: 1, d: 2, roof: 'terra', seed: 5 }), [1, 2], 80, { shadow: false, post: POST.arch }));
+    // More lower houses for the bands beyond a map's edge (the town kit's lowRoofs mixes them in):
+    // a gabled terracotta roof, a roof terrace with washing, a small dome, a tall chimney stack.
+    out.push(prop('lowhouse_gable_2x2', () => lowHouse({ w: 2, d: 2, roof: 'gable', seed: 6, color: COLORS.ochre }), [2, 2], 90, { shadow: false, post: POST.arch }));
+    out.push(prop('lowhouse_gable_3x2', () => lowHouse({ w: 3, d: 2, roof: 'gable', seed: 8 }), [3, 2], 90, { shadow: false, post: POST.arch }));
+    out.push(prop('lowhouse_flat_2x2_washing', () => lowHouse({ w: 2, d: 2, roof: 'flat', extra: 'washing', seed: 3 }), [2, 2], 110, { shadow: false, post: POST.arch }));
+    out.push(prop('lowhouse_flat_2x2_dome', () => lowHouse({ w: 2, d: 2, roof: 'flat', extra: 'dome', color: COLORS.rose }), [2, 2], 100, { shadow: false, post: POST.arch }));
+    out.push(prop('lowhouse_flat_3x2_stack', () => lowHouse({ w: 3, d: 2, roof: 'flat', extra: 'stack', color: COLORS.ochre }), [3, 2], 140, { shadow: false, post: POST.arch }));
     out.push(prop('lowhouse_flat_2x2_tall', () => lowHouse({ w: 2, d: 2, roof: 'flat', wallH: 3 }), [2, 2], 130, { shadow: false, post: POST.arch }));
     out.push(prop('lowhouse_terra_3x2_tall', () => lowHouse({ w: 3, d: 2, roof: 'terra', seed: 4, wallH: 3 }), [3, 2], 140, { shadow: false, post: POST.arch }));
     out.push(prop('stair_scraped', () => move(stairFlight(1, { below: 0, scraped: true }), 0, 0, 1), [1, 1], 40, { shadow: false, post: POST.arch }));

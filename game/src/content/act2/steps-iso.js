@@ -13,7 +13,7 @@
 // (x6-7, rows 0-6) up to Lamp Street, 1120 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond } from './iso-edges.js';
+import { townBeyond, townBelow } from './iso-edges.js';
 import { composeSteps, STEPS_LAYOUT } from './steps.js';
 
 const W = 16;
@@ -81,11 +81,18 @@ function build(g) {
         const foot = FOOT[y0];
         const courses = (n) => Array.from({ length: n }, () => ['retain_e', 40]);
         const n = Math.max(1, Math.ceil((z - foot) / 40));
-        S.column(fx - 1, y, z - n * 40, [], courses(n), ['pave_nw', z]);
-        S.column(fx + 2, y, z - n * 40, y === y1 ? Array.from({ length: n }, () => ['retain_s', 40]) : [], [], ['pave_nw', z]);
-        S.prop('cistern', 'parapet_y', fx - 1, y, z); S.prop('cistern', 'parapet_y', fx + 2, y, z);
+        // The walls beside the flight, sloping with it (town:flight_side), on retaining courses down to the foot.
+        const last = y === y1;
+        const base = last ? z - 40 : z - 80;
+        const m = Math.max(0, Math.ceil((base - foot) / 40));
+        S.column(fx - 1, y, base - m * 40, [], courses(m), null);
+        S.column(fx + 2, y, base - m * 40, last ? Array.from({ length: m }, () => ['retain_s', 40]) : [], [], null);
+        for (const x of [fx - 1, fx + 2]) S.add('town', last ? 'flight_side_foot' : 'flight_side', x, y, base, 1, 1, 1);
+        void n;
       }
     }
+    // Newel posts where the walls meet the landing at the flight's head.
+    if (y0 > 0) for (const x of [fx - 1, fx + 2]) S.add('town', 'flight_newel', x, y0, FLIGHT_TOP[y0], 1, 1, 1);
   }
   // Flight 2's walls run on past the houses (x1 and x4, rows 11-15) in the SNES; the flight's own walls do here.
 
@@ -94,22 +101,25 @@ function build(g) {
     const [x0, y0, { top, palette }] = c.args;
     const b = HOUSE_BLOCKS[`${x0},${y0}`];
     if (!b) continue;
-    S.house(x0, b.y0, top.length, b.d, { z: b.z, front: top, storeys: 2, plaster: PLASTER[palette] || 'white', roof: 'flat' });
+    // Windows (and a door near the front) on the side the climb sees, too.
+    const side = Array.from({ length: b.d }, (_, i) => (i === b.d - 2 && b.d > 3 ? 'D' : i % 2 ? 'w' : '#')).join('');
+    S.house(x0, b.y0, top.length, b.d, { z: b.z, front: top, upper: top.replace(/D/g, 'w'), side, storeys: 2, plaster: PLASTER[palette] || 'white', roof: 'flat' });
   }
   // The block west of flight 2 (x0, rows 11-15).
-  S.house(0, 11, 1, 5, { z: 600, storeys: 2, plaster: 'white', roof: 'flat' });
+  S.house(0, 11, 1, 5, { z: 600, storeys: 2, side: '#w#w#', plaster: 'white', roof: 'flat' });
 
   // ---- The view parapet on landing 3's east edge.
-  for (let y = 26; y <= 28; y++) S.prop('cistern', 'parapet_y', 15, y, 360);
+  for (let y = 26; y <= 28; y++) S.prop('cistern', 'parapet_y_w', 15, y, 360);
 
   // ---- The south edge, a low wall with the way through to Fountain Square at x6-7. (A
   // full storey here would stand in front of landing 4 and hide it, at the map's near edge.)
   for (let x = 0; x < W; x++) {
     if (x === 6 || x === 7) continue;
-    S.column(x, 41, 0, [], [], ['pave_nw', 0]);
-    S.prop('cistern', 'parapet_x', x, 41, 0);
+    S.column(x, 41, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], x === W - 1 ? [['retain_e', 40], ['retain_e', 40], ['retain_e', 40]] : [], ['pave_nw', 0]);
+    S.prop('cistern', 'parapet_x_n', x, 41, 0);
   }
   S.floor(6, 41, 2, 1, { kind: 'pave_shade' });
+  for (const x of [6, 7]) S.column(x, 41, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
 
   // ---- The town either side of the Steps, stepping down the hill with them (the
   // houses at the edges have their own faces).
@@ -117,6 +127,9 @@ function build(g) {
     townBeyond(S, { side: 'east', x: W - 1, y0, y1, z, faces: false });
     townBeyond(S, { side: 'west', x: 0, y0, y1, z });
   }
+
+  S.lowRoofs(0, 42, W, { z: -80 });
+  townBelow(S, { y: 42, w: W });
 
   // ---- Pots and the bench, on their landings.
   S.replay(calls.filter((c) => c.fn !== 'house'), (c) => ({ z: landingZ(c.args[1]) }));

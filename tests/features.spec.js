@@ -1,7 +1,7 @@
 // Engine features for Act 2 and later: item looks, item use precedence,
 // barks and emotes, characters placed by story state, blocked and confirm
 // exits, map variants, darkness, tweens, effects, and the map viewer.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { boot, snap, waitIdle, waitFor, waitText, readAll, press, clickTile, shot } from './helpers.js';
 
 const STREET = '?map=test_street&seed=1&flags=street_intro,saw_canal';
@@ -158,34 +158,38 @@ test('content validator passes', async () => {
   expect(out).toContain('0 error(s)');
 });
 
-test('character frames: art names walk and idle; poses follow facing', async ({ page }) => {
-  await boot(page, `${STREET}&x=12&y=8`);
-  await waitIdle(page);
-  // Sample frames over a walk: never missing.
-  await page.keyboard.down('ArrowLeft');
-  const missing = await page.evaluate(async () => {
-    const w = window.moonshine.world;
-    let n = 0;
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => requestAnimationFrame(r));
-      for (const e of [w.player, w.byId.get('kid')]) if (e && !e.currentFrame()?.img) n++;
-    }
-    return n;
+// Sampled against real frames: run on the real clock.
+test.describe(() => {
+  test.use({ realtime: true });
+  test('character frames: art names walk and idle; poses follow facing', async ({ page }) => {
+    await boot(page, `${STREET}&x=12&y=8`);
+    await waitIdle(page);
+    // Sample frames over a walk: never missing.
+    await page.keyboard.down('ArrowLeft');
+    const missing = await page.evaluate(async () => {
+      const w = window.moonshine.world;
+      let n = 0;
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        for (const e of [w.player, w.byId.get('kid')]) if (e && !e.currentFrame()?.img) n++;
+      }
+      return n;
+    });
+    await page.keyboard.up('ArrowLeft');
+    expect(missing).toBe(0);
+    // A pose base follows facing; an offset applies while posed.
+    const r = await runScript(page, `
+      const p = g.player;
+      p.facing = 'left';
+      g.pose('player', 'reach', { offset: [0, -3] });
+      const a = p.currentFrame().img;
+      g.pose('player', 'reach_left');
+      const b = p.currentFrame().img;
+      g.pose('player', null);
+      return a === b && a !== null;
+    `);
+    expect(r.v).toBe(true);
   });
-  await page.keyboard.up('ArrowLeft');
-  expect(missing).toBe(0);
-  // A pose base follows facing; an offset applies while posed.
-  const r = await runScript(page, `
-    const p = g.player;
-    p.facing = 'left';
-    g.pose('player', 'reach', { offset: [0, -3] });
-    const a = p.currentFrame().img;
-    g.pose('player', 'reach_left');
-    const b = p.currentFrame().img;
-    g.pose('player', null);
-    return a === b && a !== null;
-  `);
-  expect(r.v).toBe(true);
 });
 
 test('waitForInput resolves on a key', async ({ page }) => {
@@ -337,20 +341,24 @@ test('click-to-talk reaches a character who keeps moving', async ({ page }) => {
   await waitFor(page, () => window.moonshine.snapshot().speaker === 'Sweaty Kid', null, 15000);
 });
 
-test('click-to-use chases a fast runner until he stops, then uses the item', async ({ page }) => {
-  await boot(page, `${STREET}&x=13&y=8&items=letter`);
-  await waitIdle(page);
-  await page.evaluate(() => {
-    const w = window.moonshine.world;
-    const k = w.byId.get('kid');
-    k.stepTicks = 7; // faster than Cheryl
-    k.def = { ...k.def, behavior: { type: 'patrol', route: [[14, 6], [19, 6], [19, 9], [14, 9]], stopNear: 2 } };
-    w.control.holding = 'letter';
+// Sampled against real frames: run on the real clock.
+test.describe(() => {
+  test.use({ realtime: true });
+  test('click-to-use chases a fast runner until he stops, then uses the item', async ({ page }) => {
+    await boot(page, `${STREET}&x=13&y=8&items=letter`);
+    await waitIdle(page);
+    await page.evaluate(() => {
+      const w = window.moonshine.world;
+      const k = w.byId.get('kid');
+      k.stepTicks = 7; // faster than Cheryl
+      k.def = { ...k.def, behavior: { type: 'patrol', route: [[14, 6], [19, 6], [19, 9], [14, 9]], stopNear: 2 } };
+      w.control.holding = 'letter';
+    });
+    await page.waitForTimeout(700);
+    const at = await page.evaluate(() => { const w = window.moonshine.world; const d = w.byId.get('kid').lastDrawn; return w.game.display.toClient(d.x + d.w / 2 - w.cam.x, d.y + d.h - 10 - w.cam.y); });
+    await page.mouse.click(at.x, at.y);
+    await waitFor(page, () => (window.moonshine.snapshot().text || '').includes('SPEED'), null, 15000);
   });
-  await page.waitForTimeout(700);
-  const at = await page.evaluate(() => { const w = window.moonshine.world; const d = w.byId.get('kid').lastDrawn; return w.game.display.toClient(d.x + d.w / 2 - w.cam.x, d.y + d.h - 10 - w.cam.y); });
-  await page.mouse.click(at.x, at.y);
-  await waitFor(page, () => (window.moonshine.snapshot().text || '').includes('SPEED'), null, 15000);
 });
 
 test('click-to-use waits when the only free side is briefly blocked, then uses the item', async ({ page }) => {
@@ -366,8 +374,9 @@ test('click-to-use waits when the only free side is briefly blocked, then uses t
     w.mapDef.entities.push({ id: 'crate_tmp', x: 14, y: 9, sprite: { sheet: w.byId.get('cat').def.sprite.sheet, frame: 'cat_sleep' } });
     w.refreshEntities();
     w.control.holding = 'letter';
-    setTimeout(() => { w.removeEntity(w.byId.get('crate_tmp')); w.removed.add('crate_tmp'); }, 1000);
+    w.api.after(1, () => { w.removeEntity(w.byId.get('crate_tmp')); w.removed.add('crate_tmp'); });
   });
+  await page.waitForTimeout(50); // draw him where he now stands
   const at = await page.evaluate(() => { const w = window.moonshine.world; const d = w.byId.get('kid').lastDrawn; return w.game.display.toClient(d.x + d.w / 2 - w.cam.x, d.y + d.h - 10 - w.cam.y); });
   await page.mouse.click(at.x, at.y);
   await waitFor(page, () => (window.moonshine.snapshot().text || '').includes('SPEED'), null, 8000);

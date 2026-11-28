@@ -478,7 +478,7 @@ export function withAct4(maps) {
         if (old.pose) return;
         g.pose(old, 'think_right_1');
         g.sfx('chess_tap', { at: old });
-        setTimeout(() => { if (old.pose === 'think_right_1') { old.setPose(null); g.sfx('chess_tap', { at: old }); } }, 900);
+        g.after(0.9, () => { if (old.pose === 'think_right_1') { old.setPose(null); g.sfx('chess_tap', { at: old }); } });
       },
     }],
   });
