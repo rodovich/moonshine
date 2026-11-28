@@ -670,7 +670,7 @@ function onKidWaypoint(g, self, next) {
       g.sfx('timer_ding', { at: self });
       g.pose(self, 'arms_up');
       self.patrolWait = 70;
-      setTimeout(() => { if (self.pose === 'arms_up') self.setPose(null); }, 1150);
+      g.after(1.15, () => { if (self.pose === 'arms_up') self.setPose(null); });
     }
   }
 }
@@ -880,11 +880,11 @@ function oldManFidgets(g) {
   if (old.pose) return;
   g.pose(old, 'think_right_1');
   g.sfx('chess_tap', { at: old });
-  setTimeout(() => {
+  g.after(0.9, () => {
     if (old.pose !== 'think_right_1') return;
     old.setPose(null);
     g.sfx('chess_tap', { at: old });
-  }, 900);
+  });
 }
 
 export async function flySwifts(g) {

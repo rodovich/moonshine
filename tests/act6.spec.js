@@ -5,7 +5,7 @@
 //
 // The climax in the Windlass Room (the bell, the hauling, the montage) needs
 // Act 5's Windlass Room, so these runs start just after it, in the Long Keel.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { snap, waitFor, shot, stepKey, clickUi } from './helpers.js';
 
 const DIRKEY = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };

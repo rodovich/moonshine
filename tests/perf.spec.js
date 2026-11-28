@@ -1,7 +1,10 @@
 // Frame-time check on the stress map: 64×48 tiles, 40 wandering people,
 // night lighting with lamps. Prints the numbers; fails only if far over
 // budget (16.7 ms per frame at 60 Hz; see the slow-CPU test for its margin).
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
+
+// Frame times are real time.
+test.use({ realtime: true });
 import { boot, waitIdle } from './helpers.js';
 
 async function measure(page, seconds) {

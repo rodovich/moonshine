@@ -1,6 +1,6 @@
 // Engine smoke tests on the test street, shop, and lane. Each test also saves a
 // screenshot in tests/screenshots/ for a human to look at.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { boot, snap, waitIdle, waitText, waitFor, readAll, readUntil, press, hold, clickTile, clickGame, shot, expectAt } from './helpers.js';
 
 const STREET = '?map=test_street&seed=1&flags=street_intro,saw_canal';

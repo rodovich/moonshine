@@ -8,7 +8,7 @@
 // The runs start on Lamp Street the morning after, carrying what a player
 // usually has from the opening (soap, moon chart). Cheryl's own hat is retired
 // (structure pass): the straw hat comes out of the Shop window.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { snap, waitFor, shot, stepKey, clickUi } from './helpers.js';
 
 const DIRKEY = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };

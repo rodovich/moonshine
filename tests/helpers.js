@@ -64,10 +64,12 @@ export async function tapAll(page, max = 20) {
   }
 }
 
+// A key press, then a tenth of a second of game time (no player presses
+// twice within a text box's four-frame unfold).
 export async function press(page, key, times = 1) {
   for (let i = 0; i < times; i++) {
     await page.keyboard.press(key);
-    await page.waitForTimeout(40);
+    await page.waitForTimeout(100);
   }
 }
 

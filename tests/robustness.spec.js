@@ -1,6 +1,6 @@
 // Regression tests for robustness bugs found in review: paths through doors,
 // old saves, hanging effects, content errors, and script API edge cases.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { boot, snap, waitIdle, waitFor, clickTile, press } from './helpers.js';
 
 const STREET = '?map=test_street&seed=1&flags=street_intro,saw_canal';
