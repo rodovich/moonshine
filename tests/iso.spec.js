@@ -157,4 +157,58 @@ test.describe('isometric view', () => {
     expect(r.extended).toBe(true);
     expect(errors).toEqual([]);
   });
+
+  test('clicks reach a character behind a scene piece, and pass through a piece\'s clear pixels', async ({ page }) => {
+    // The Counting Woman on the Hundred Steps, the top step of the flight in front of her.
+    const errors = await boot(page, '?view=iso&map=hundred_steps&x=11&y=18&flags=act1.moonrise,act2.started,n.stepsArrived,piano.slid,movers.met&items=guidebook&seed=3');
+    await readAll(page);
+    await waitIdle(page);
+    const r = await page.evaluate(() => {
+      const g = window.moonshine;
+      const w = g.world;
+      const ren = g.view.renderer;
+      const e = w.entity('counting_woman');
+      const rect = e.isoRect;
+      // Every point down her figure, lower half included, reaches her.
+      const missed = [];
+      for (const f of [0.3, 0.5, 0.7, 0.85, 0.95]) {
+        const x = rect.x + rect.w / 2;
+        const y = Math.round(rect.y + rect.h * f);
+        const k = g.view.pick(w, x, y);
+        // (Only where her figure has pixels; her outline's gaps aren't her.)
+        if (!(k.entity && k.entity.id === 'counting_woman')) missed.push(f);
+      }
+      // A scene piece's box doesn't take clicks where it's clear: find a clear
+      // pixel inside some piece's box, and the click there isn't that piece's.
+      let passThrough = null;
+      for (const h of ren.hits) {
+        if (h.type !== 'd' || h.d.layer < 1 || !h.rect.img.getContext) continue;
+        const ctx = h.rect.img.getContext('2d');
+        const { width: W, height: H } = h.rect.img;
+        const data = ctx.getImageData(0, 0, W, H).data;
+        for (let y = 4; y < H - 4 && !passThrough; y += 3) {
+          for (let x = 4; x < W - 4; x += 3) {
+            let clear = true;
+            for (let dy = -3; dy <= 3 && clear; dy++) for (let dx = -3; dx <= 3; dx++) if (data[((y + dy) * W + x + dx) * 4 + 3]) { clear = false; break; }
+            if (!clear) continue;
+            const k = g.view.pick(w, h.rect.x + x, h.rect.y + y);
+            const own = k.tx != null && k.tx >= h.d.x0 && k.tx < h.d.x0 + h.d.fw && k.ty >= h.d.y0 && k.ty < h.d.y0 + h.d.fd && !k.entity;
+            passThrough = { piece: `${h.d.s}:${h.d.f}`, own };
+            break;
+          }
+        }
+        if (passThrough) break;
+      }
+      return { missed, passThrough };
+    });
+    expect(r.missed).toEqual([]);
+    expect(r.passThrough && r.passThrough.own).toBe(false);
+    // And by mouse, holding the guidebook: the click uses it on her.
+    await page.evaluate(() => { window.moonshine.world.control.holding = 'guidebook'; });
+    const p = await page.evaluate(() => { const g = window.moonshine; const r = g.world.entity('counting_woman').isoRect; return g.display.toClient(r.x + r.w / 2, r.y + r.h * 0.85); });
+    await page.mouse.click(p.x, p.y);
+    await waitText(page, 15000);
+    expect((await snap(page)).text).toContain("What's this?"); // her answer to the guidebook
+    expect(errors).toEqual([]);
+  });
 });
