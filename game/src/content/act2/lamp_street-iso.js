@@ -35,6 +35,10 @@ function build(g) {
   S.floor(1, 5, W - 1, 8, { kind: 'pave' });
   S.floor(0, 9, 1, 3, { kind: 'pave' }); // the way west, to the Goat Path
   S.floor(8, 5, 10, 3, { kind: 'yard' });
+  // The piano's scrape: from below the Squeeze along the street, then down to the top of the
+  // Steps (as lamp_street.js's act2_marks tiles).
+  for (let x = 3; x <= 26; x++) S.add('town', 'scrape_x', x, 10, 0, 1, 1, 0);
+  for (const x of [27, 28]) { S.add('town', 'scrape_turn', x, 10, 0, 1, 1, 0); for (const y of [11, 12]) S.add('town', 'scrape_y', x, y, 0, 1, 1, 0); }
 
   // ---- The houses, the lamps, the bench and the pots (lamp_street.js's calls).
   S.replay(calls, (c) => (c.fn === 'house' ? HOUSE_ISO[c.args[0]] : {}));
@@ -57,7 +61,7 @@ function build(g) {
   for (let x = 0; x < W; x++) {
     if (x === 27 || x === 28) continue;
     S.column(x, 13, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], x === W - 1 ? [['retain_e', 40], ['retain_e', 40], ['retain_e', 40]] : [], ['pave_nw', 0]);
-    S.prop('cistern', 'parapet_x', x, 13, 0);
+    S.prop('cistern', 'parapet_x_n', x, 13, 0);
   }
   S.lowRoofs(0, 14, W, { z: -80, skip: [27, 28] });
   townBelow(S, { y: 14, w: W });

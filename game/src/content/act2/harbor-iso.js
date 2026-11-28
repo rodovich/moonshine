@@ -52,7 +52,7 @@ function build() {
   S.add(H2, 'outflow', 1, 10, SEA, 2, 1, 0);
   S.add(H2, 'keyhole', 30, 9, SEA, 2, 1, 0.1);
   // Mott's ferry, the Persistence, alongside (bobbing).
-  S.add(H2, 'persistence', 8, 9.1, SEA, 10, 3, 1);
+  S.add(H2, 'persistence', 8, 10.1, SEA, 10, 3, 1); // half a tile off the quay, so the hull clears its edge
   return S;
 }
 

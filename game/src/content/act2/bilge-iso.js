@@ -71,7 +71,7 @@ function build() {
   // ---- South: the edge over the roofs below.
   for (let x = 0; x < W; x++) {
     S.column(x, 14, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], x === W - 1 ? [['retain_e', 40], ['retain_e', 40], ['retain_e', 40]] : [], ['pave_nw', 0]);
-    S.prop('cistern', 'parapet_x', x, 14, 0);
+    S.prop('cistern', 'parapet_x_n', x, 14, 0); // on the quay's side of its tile
   }
   S.lowRoofs(0, 15, W, { z: -80 });
   townBelow(S, { y: 15, w: W });

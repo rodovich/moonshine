@@ -109,14 +109,14 @@ function build(g) {
   S.house(0, 11, 1, 5, { z: 600, storeys: 2, side: '#w#w#', plaster: 'white', roof: 'flat' });
 
   // ---- The view parapet on landing 3's east edge.
-  for (let y = 26; y <= 28; y++) S.prop('cistern', 'parapet_y', 15, y, 360);
+  for (let y = 26; y <= 28; y++) S.prop('cistern', 'parapet_y_w', 15, y, 360);
 
   // ---- The south edge, a low wall with the way through to Fountain Square at x6-7. (A
   // full storey here would stand in front of landing 4 and hide it, at the map's near edge.)
   for (let x = 0; x < W; x++) {
     if (x === 6 || x === 7) continue;
     S.column(x, 41, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], x === W - 1 ? [['retain_e', 40], ['retain_e', 40], ['retain_e', 40]] : [], ['pave_nw', 0]);
-    S.prop('cistern', 'parapet_x', x, 41, 0);
+    S.prop('cistern', 'parapet_x_n', x, 41, 0);
   }
   S.floor(6, 41, 2, 1, { kind: 'pave_shade' });
   for (const x of [6, 7]) S.column(x, 41, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
