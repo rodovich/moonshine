@@ -213,9 +213,14 @@ function openBook(cover, w = 0.1, d = 0.14) {
 /** A folded newspaper sheet, standing in the y-z plane (half sizes). */
 function paperMat() {
   return mat((x, y, z, lx, ly, lz) => {
+    // Coarse enough to read at 1× (fine print lines averaged out to a blank card): a dark masthead,
+    // a headline bar, a photograph, and grey columns of text with white gutters.
     const base = hex(C.white_light);
-    if (lz > 0.13) return mix(base, hex('#403848'), 0.55); // the masthead
-    if (Math.floor((lz + 1) * 60) % 2 === 0 && (Math.abs(ly) % 0.08) > 0.012) return mix(base, hex(C.white_shade), 0.9);
+    if (lz > 0.14) return mix(base, hex('#403848'), 0.75); // the masthead
+    if (lz > 0.1 && lz < 0.125 && Math.abs(ly) < 0.15) return mix(base, hex('#403848'), 0.5); // the headline
+    if (lz > -0.04 && lz < 0.08 && ly > 0.0 && ly < 0.13) return mix(hex('#6a6470'), hex('#9a949c'), (lz + 0.04) / 0.12); // a photograph
+    const col = ((ly + 1) % 0.07) / 0.07;
+    if (col > 0.15 && lz < 0.09 && Math.floor((lz + 1) * 40) % 2 === 0) return mix(base, hex('#58525c'), 0.45); // text
     return base;
   }, { tag: 'body', spec: 0.03 });
 }
