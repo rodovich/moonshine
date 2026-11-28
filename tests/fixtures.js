@@ -70,7 +70,8 @@ function useClock(page) {
 }
 
 export const test = base.extend({
-  realtime: [false, { option: true }],
+  // TEST_REALTIME=1 runs everything on the real clock (to compare, or debug).
+  realtime: [!!process.env.TEST_REALTIME, { option: true }],
   page: async ({ page, realtime }, use) => {
     if (!realtime) useClock(page);
     await use(page);
