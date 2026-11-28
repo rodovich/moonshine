@@ -12,6 +12,7 @@ import { mott, boatman } from '../../art/act4_sprites.js';
 import { mott_jug } from '../../art/act6_sprites.js';
 import { keeper, fishmonger } from '../../art/act5_sprites.js';
 import { fish } from '../../art/landmarks.js';
+import { piano } from '../../art/act2_objects.js';
 
 export const act2IsoSheets = {
   counting_woman, mover, tourist, mayor, ambrose, basin_woman, girl, rope,
@@ -19,4 +20,6 @@ export const act2IsoSheets = {
   goat, ottilie, shopkeeper, mott, boatman, mott_jug, keeper, fishmonger,
   // The Fountain's bronze fish (the 'fish' entity in square.js), cut out of the fountain's renders.
   act2_landmarks: fish,
+  // The piano entity on the Steps and the Square (piano_front, piano_slide, piano_back, piano_level).
+  piano,
 };

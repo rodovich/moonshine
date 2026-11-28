@@ -260,7 +260,14 @@ export function isoScene() {
         const [dir, x, y, top] = d.face;
         const front = floorTop.get(dir === 's' ? key(x, y + 1) : key(x + 1, y));
         return !(front >= top);
-      }).map(({ face, ...d }) => d);
+      }).map(({ face, ...d }) => {
+        // Water tiles take their place in the water's 4×4 block, so its glint patches run across tiles.
+        if (d.s === T && /^water(_[nw])?$/.test(d.f)) {
+          const x = Math.floor(d.x - d.fw / 2), y = Math.floor(d.y - d.fd / 2);
+          return { ...d, f: `${d.f}_p${(((x % 4) + 4) % 4) + (((y % 4) + 4) % 4) * 4}` };
+        }
+        return d;
+      });
     },
   };
   return S;
