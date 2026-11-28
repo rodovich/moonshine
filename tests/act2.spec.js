@@ -299,9 +299,14 @@ async function ptrInteract(page, id) {
       const w = window.moonshine.world;
       const spots = w.interactSpots(w.entity(id));
       const path = w.pathFor(w.player, spots.map((s) => [s.x, s.y]));
+      // Holding an item, a tap on a hotspot uses it there, and a tap beside
+      // Cheryl puts it away: walk via plain floor farther off.
+      const held = !!w.control.holding;
+      const p = w.player;
       let best = null;
       for (const [px, py] of path || []) {
         const [sx, sy] = window.moonshine.tileScreen(px, py);
+        if (held && (w.interactableAt(px, py) || Math.abs(px - p.x) + Math.abs(py - p.y) <= 1)) continue;
         if (sx >= 24 && sy >= 40 && sx < 232 && sy < 200 && !w.isExit(px, py)) best = [px, py];
       }
       return best;
@@ -332,7 +337,37 @@ async function ptrOpenBag(page, item) {
 // Tap an item to select it, and tap it again to use it.
 // Each click is checked before the next, so a slow frame under load can't
 // merge or drop one.
+// Walk until `id` is on screen, as a player does before taking an item out
+// (holding one, a tap on a hotspot on the way would use it there).
+async function ptrBringIntoView(page, id) {
+  for (let guard = 0; guard < 12; guard++) {
+    const e = await page.evaluate((id) => { const en = window.moonshine.world.entity(id); return en && { x: en.x, y: en.y + en.h - 1 }; }, id);
+    if (!e || (await onScreen(page, e.x, e.y))) return;
+    const s = await snap(page);
+    const near = await page.evaluate((id) => {
+      const w = window.moonshine.world;
+      const spots = w.interactSpots(w.entity(id));
+      let best = null;
+      for (const [px, py] of w.pathFor(w.player, spots.map((s) => [s.x, s.y])) || []) {
+        const [sx, sy] = window.moonshine.tileScreen(px, py);
+        if (sx >= 24 && sy >= 40 && sx < 232 && sy < 200 && !w.isExit(px, py)) best = [px, py];
+      }
+      return best;
+    }, id);
+    if (!near || (near[0] === s.x && near[1] === s.y)) return;
+    await clickTileAt(page, near[0], near[1]);
+    await page.waitForTimeout(120);
+    for (let i = 0; i < 20; i++) {
+      await waitFor(page, () => { const p = window.moonshine.snapshot(); return p.idle || !!p.text; }, null, 12000);
+      if (!(await snap(page)).text) break;
+      await ptrAdvance(page)();
+      await page.waitForTimeout(150);
+    }
+  }
+}
+
 async function ptrUse(page, item, id) {
+  await ptrBringIntoView(page, id);
   const slot = await ptrOpenBag(page, item);
   for (let tries = 0; tries < 6; tries++) {
     const st = await page.evaluate(() => {
