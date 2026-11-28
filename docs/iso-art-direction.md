@@ -143,6 +143,7 @@ From Act 2 the surface maps are assembled from a modular kit rather than drawn o
 - **Flights of steps have sloping walls** (`flight_side`, `flight_side_foot`, `flight_newel`): one continuous wall with a parapet and coping down each side, not a block per step. (Review A4.)
 - **The lower-roof bands beyond a map's edge mix ten houses by position**, including gabled roofs, washing, domes and chimney stacks. (Review A7.)
 - **Water along a quay wall** (`water_n`, `water_w`) darkens in the wall's shadow and reflects the stone. (Review A12.)
+- **Cliffs are one crag pattern three tiles long and two courses high**, picked by position (`S.cliff()` in the kit: phase variants `cliff_<s|e>_p<i>_c<j>`, a rounded corner course `cliff_corner_se_*`, an uneven lip `cliff_lip_*`), with natural rock tops (`rock_top*`) and a worn pebbly edge where the path meets rock (`path_edge_*`). A one-tile pattern read as wallpaper. (Review recheck 2; playtest.)
 - **The lamp room is a lantern:** glazed panels all round its back walls and a chamfered corner (`rooms:lamp_*_glazed`, `lamp_corner_chamfer`). (Review A14.)
 - **Ownership:** the art task keeps the kit and adds pieces when a map needs one; content builders write each map's `*-iso.js` with it.
 
