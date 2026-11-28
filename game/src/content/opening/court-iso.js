@@ -64,7 +64,7 @@ function scene(g) {
   // Each parapet stands at the edge of its tile on the walkway's side, so it hides Cheryl
   // up to her waist rather than her feet a tile away (the art's _n/_s/_e/_w pieces).
   for (let x = 0; x < W; x++) add(C, x === 0 || x === W - 1 ? 'parapet_pier' : 'parapet_x_s', x, 1, DECK);
-  for (let y = 2; y <= 8; y++) { add(C, 'parapet_y_e', 0, y, DECK); add(C, y === 4 ? 'parapet_y_pin' : 'parapet_y_w', W - 1, y, DECK); }
+  for (let y = 2; y <= 8; y++) { add(C, 'parapet_y_e', 0, y, DECK); add(C, y === 4 ? 'parapet_y_w_pin' : 'parapet_y_w', W - 1, y, DECK); }
   for (let x = 0; x < W; x++) if (x !== 7) add(C, x === 0 || x === W - 1 ? 'parapet_pier' : 'parapet_x_n', x, 9, DECK);
   for (const y of [2, 3, 7, 8]) add(C, 'lowwall_y', 9, y, DECK);
   add(C, 'lowwall_end_s_pin', 9, 4, DECK);
