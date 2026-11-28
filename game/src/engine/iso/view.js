@@ -8,7 +8,7 @@ import { inRect } from '../ui.js';
 import { ISO_W, ISO_H, HW, proj } from './project.js';
 import { IsoRenderer } from './render.js';
 import { draftOverrides } from './convert.js';
-import { bindSnesSheets } from './sprites.js';
+import { bindSnesSheets, artLoading } from './sprites.js';
 import { artSkin } from './artskin.js';
 import { ISO_TINTS } from '../../../assets/iso/tints.js';
 import { IsoTextBox, IsoInventory, IsoTitle, drawHud, drawBark, drawHint, drawCard, BAG_BTN, BANNER, setIsoSkin, standIn } from './ui.js';
@@ -49,6 +49,11 @@ export class IsoView {
   attach(game) {
     bindSnesSheets(game.content.iso?.sheets, game.content.iso?.aliases);
     setIsoSkin(artSkin(standIn));
+  }
+
+  // Is art still loading? (The test clock waits.)
+  loading() {
+    return artLoading();
   }
 
   makeTextBox() { return new IsoTextBox(); }

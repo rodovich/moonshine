@@ -282,7 +282,13 @@ function titleState() {
 // after every tick, as they do between real frames, and the page yields to
 // the browser every 30 ticks so images can load and timers fire.
 function makeTestClock(game) {
+  // Game time waits while the view's art is still loading (a few seconds at most).
+  const settle = async () => {
+    const t0 = performance.now();
+    while (game.view.loading?.() && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 10));
+  };
   const tick = async (i) => {
+    if (i % 10 === 0) await settle();
     guard('update', () => game.update());
     await null;
     await null;
