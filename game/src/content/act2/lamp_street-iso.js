@@ -12,7 +12,7 @@
 // eaves at -80.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond } from './iso-edges.js';
+import { townBeyond, townBelow, stairWell } from './iso-edges.js';
 import { composeLampStreet } from './lamp_street.js';
 
 const W = 32;
@@ -60,8 +60,11 @@ function build(g) {
     S.prop('cistern', 'parapet_x', x, 13, 0);
   }
   S.lowRoofs(0, 14, W, { z: -80, skip: [27, 28] });
+  townBelow(S, { y: 14, w: W });
+  stairWell(S, { xs: [27, 28], rows: [[13, 0], [14, -40], [15, -80]], floor: -160 });
   // The town beyond the street's east end.
   townBeyond(S, { side: 'east', x: W - 1, y0: 5, y1: 12 });
+  townBeyond(S, { side: 'east', x: W - 1, y0: 13, y1: 17, z: -40, faces: false });
   for (const x of [27, 28]) {
     S.stairs(x, 13, { dir: 'down', z: 0 });
     S.stairs(x, 14, { dir: 'down', z: -40 });
