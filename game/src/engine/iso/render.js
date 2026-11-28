@@ -247,14 +247,23 @@ export class IsoRenderer {
         const ac = d.x - d.y; // the anchor's column (x - y), in tiles
         const c0 = d.x0 - (d.y0 + d.fd - 1);
         const c1 = d.x0 + d.fw - 1 - d.y0;
-        for (let c = c0; c <= c1; c++) {
+        // The front tile of diagonal c (the largest x + y on it).
+        const front = (c) => {
           let key = -Infinity;
           for (let y = d.y0; y < d.y0 + d.fd; y++) {
             const x = c + y;
             if (x >= d.x0 && x < d.x0 + d.fw) key = Math.max(key, x + y);
           }
-          const mid = (c - ac) * HW; // the column's center, from the anchor, in px
-          items.push({ type: 'd', key, order: d.layer, d, strip: [c === c0 ? -1e4 : mid - HW / 2, c === c1 ? 1e4 : mid + HW / 2] });
+          return key;
+        };
+        // Strips run from one diagonal's center to the next, the span of a
+        // tile's south or east wall face, and sort with the nearer of the two
+        // (so a hipped roof's eave stays over the wall faces under it).
+        for (let c = c0 - 1; c <= c1; c++) {
+          const key = Math.max(c >= c0 ? front(c) : -Infinity, c + 1 <= c1 ? front(c + 1) : -Infinity);
+          const left = c < c0 ? -1e4 : (c - ac) * HW;
+          const right = c + 1 > c1 ? 1e4 : (c + 1 - ac) * HW;
+          items.push({ type: 'd', key, order: d.layer, d, strip: [left, right] });
         }
       }
     }
