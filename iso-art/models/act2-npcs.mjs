@@ -216,8 +216,8 @@ function paperMat() {
     // Coarse enough to read at 1× (fine print lines averaged out to a blank card): a dark masthead,
     // a headline bar, a photograph, and grey columns of text with white gutters.
     const base = hex(C.white_light);
-    if (lz > 0.14) return mix(base, hex('#403848'), 0.75); // the masthead
-    if (lz > 0.1 && lz < 0.125 && Math.abs(ly) < 0.15) return mix(base, hex('#403848'), 0.5); // the headline
+    if (lz > 0.16) return mix(base, hex('#403848'), 0.8); // the masthead
+    if (lz > 0.1 && lz < 0.135 && Math.abs(ly) < 0.17) return mix(base, hex('#403848'), 0.6); // the headline
     if (lz > -0.04 && lz < 0.08 && ly > 0.0 && ly < 0.13) return mix(hex('#6a6470'), hex('#9a949c'), (lz + 0.04) / 0.12); // a photograph
     const col = ((ly + 1) % 0.07) / 0.07;
     if (col > 0.15 && lz < 0.09 && Math.floor((lz + 1) * 40) % 2 === 0) return mix(base, hex('#58525c'), 0.45); // text
@@ -226,9 +226,11 @@ function paperMat() {
 }
 function newspaper(turn = 0) {
   const pm = paperMat();
-  const W = 0.17, H = 0.2;
+  // Opened nearly flat and a little larger than life, so the page reads at 1× (a sharp V showed
+  // two narrow blank cards).
+  const W = 0.2, H = 0.23;
   const half = (side, rz) => place(box(0.006, W, H, pm), { at: [Math.sin(rz) * side * -W, side * Math.cos(rz) * W, 0], rz: side * rz });
-  const parts = [half(-1, -0.2), half(1, 0.2)];
+  const parts = [half(-1, -0.07), half(1, 0.07)];
   if (turn) parts.push(place(move(box(0.006, W * 0.95, H * 0.97, pm), 0, W * 0.95, 0), { at: [0.02, 0, 0], rz: -1.3 })); // a page mid-turn
   return union(parts);
 }

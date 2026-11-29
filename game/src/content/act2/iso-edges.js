@@ -22,6 +22,61 @@ export function townBeyond(S, { side, x, y0, y1, z = 0, bands = 3, faces = true 
   }
 }
 
+// The sky behind everything on Act 2's outdoor maps (iso.sky): daylight at the top of the
+// screen down through the haze to the sea, since beyond Tessel's edges, in every
+// direction, there's the sea. Act 2 is all daytime.
+export const ISLAND_SKY = ['#8fbfe0', '#b9d7ea', '#9cc2d6', '#5f97b4', '#3b7392'];
+
+/**
+ * The town behind a north edge, rising (or falling, with a negative step) up the hill:
+ * bands of lower houses' roofs, each two rows further north and `step` px higher.
+ *   townAbove(S, { y, x0 = 0, w, z, step = 80, bands = 3 })   y: the map's top row
+ */
+export function townAbove(S, { y, x0 = 0, w, z, step = 80, bands = 3 }) {
+  for (let b = 1; b <= bands; b++) S.lowRoofs(x0, y - 2 * b, w, { z: z + step * (b - 1) });
+}
+
+/**
+ * Bare rock (the art task's crags and rock tops) over a rectangle of tiles, each at the
+ * height zAt(x, y), faced down to its south and east neighbors.
+ *   rockBeyond(S, { x0, x1, y0, y1, zAt })
+ */
+export function rockBeyond(S, { x0, x1, y0, y1, zAt }) {
+  const tops = ['rock_top', 'rock_top_1', 'rock_top_2'];
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const z = zAt(x, y);
+      const s = y < y1 ? zAt(x, y + 1) : z - 120;
+      const e = x < x1 ? zAt(x + 1, y) : z - 120;
+      S.cliff(x, y, z, { south: s < z ? s : null, east: e < z ? e : null });
+      S.add('act2_harbor', tops[(((x * 7 + y * 3) % 3) + 3) % 3], x, y, z, 1, 1, 0);
+    }
+  }
+}
+
+/**
+ * Whole houses beyond an edge, standing from zBase up to about zTop, in 2 x 2 blocks with
+ * varied plaster and roofs, for a hillside where the town beside the map stays near its
+ * level (the Hundred Steps' landings) and lower roofs alone would sink out of view.
+ *   blocksBeyond(S, { x0, x1, y0, y1, zBase, zTop })
+ */
+const PLASTERS = ['white', 'ochre', 'rose', 'sky', 'sage', 'white'];
+export function blocksBeyond(S, { x0, x1, y0, y1, zBase, zTop }) {
+  const storeys = Math.max(1, Math.ceil((zTop - zBase) / 96));
+  for (let y = y0; y <= y1; y += 2) {
+    for (let x = x0; x <= x1; x += 2) {
+      const k = ((x * 5 + y * 3) % 6 + 6) % 6;
+      const front = k % 2 ? 'w#' : '#w';
+      S.house(x, y, 2, 2, { z: zBase, storeys: storeys + (k === 3 ? 1 : 0), front, upper: front, side: 'w#', plaster: PLASTERS[k], roof: k % 3 === 1 ? 'hip' : 'flat' });
+    }
+  }
+}
+
+/** Open water over a rectangle of tiles at height z (the town kit's water, by position). */
+export function seaBeyond(S, { x0, x1, y0, y1, z = -40 }) {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) S.add('town', 'water', x, y, z, 1, 1, 0);
+}
+
 /**
  * The town below a south edge, past the kit's first band of lower roofs at row y
  * (z its eaves): more bands, each two rows further out and 80 px lower.

@@ -12,7 +12,7 @@
 // eaves at -80.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond, townBelow, stairWell } from './iso-edges.js';
+import { townBeyond, townBelow, townAbove, stairWell, blocksBeyond, rockBeyond, ISLAND_SKY } from './iso-edges.js';
 import { composeLampStreet } from './lamp_street.js';
 
 const W = 32;
@@ -64,11 +64,9 @@ function build(g) {
     S.prop('cistern', 'parapet_x_n', x, 13, 0);
   }
   S.lowRoofs(0, 14, W, { z: -80, skip: [27, 28] });
-  townBelow(S, { y: 14, w: W });
   stairWell(S, { xs: [27, 28], rows: [[13, 0], [14, -40], [15, -80]], floor: -160 });
   // The town beyond the street's east end.
   townBeyond(S, { side: 'east', x: W - 1, y0: 5, y1: 12 });
-  townBeyond(S, { side: 'east', x: W - 1, y0: 13, y1: 17, z: -40, faces: false });
   for (const x of [27, 28]) {
     S.stairs(x, 13, { dir: 'down', z: 0 });
     S.stairs(x, 14, { dir: 'down', z: -40 });
@@ -77,5 +75,22 @@ function build(g) {
   return S;
 }
 
+
+// What lies around the map, beyond its edges (iso.backdrop: drawn behind the scene, takes no
+// clicks, doesn't move the camera's bounds), with the sea and sky behind it all (iso.sky).
+function backdrop() {
+  const B = isoScene();
+  townBelow(B, { y: 14, w: W, bands: 4 });
+  townBeyond(B, { side: 'east', x: W - 1, y0: 13, y1: 23, z: -40, faces: false, bands: 4 });
+  townBeyond(B, { side: 'east', x: W - 1, y0: -8, y1: 12, z: 0, faces: false, bands: 4 });
+  townAbove(B, { y: 0, x0: -8, w: W + 16, z: 280, bands: 4 });
+  // West: houses either side of the gate, and beyond the gate (rows 9-11) the bare rock
+  // falling away down the back of the island, where the Goat Path goes.
+  blocksBeyond(B, { x0: -6, x1: -1, y0: -8, y1: 7, zBase: -120, zTop: 192 });
+  blocksBeyond(B, { x0: -6, x1: -1, y0: 13, y1: 23, zBase: -240, zTop: 0 });
+  rockBeyond(B, { x0: -8, x1: -1, y0: 8, y1: 12, zAt: (x) => -40 * (-x) });
+  return B.done();
+}
+const around = backdrop();
 const base = build(null);
-export const lampStreetIso = { scene: (g) => build(g).done(), floor: base.floorHeight(0), follows: [] };
+export const lampStreetIso = { scene: (g) => build(g).done(), floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around };
