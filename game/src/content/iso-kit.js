@@ -247,6 +247,24 @@ export function isoScene() {
       add(R, `${set}_cut_corner`, x0 + w, y0 + h, z);
       heights.delete(key(x0 + w, y0 + h));
     },
+    /**
+     * A rock cliff under a tile at height z (sheet act2_harbor): faces down to the south neighbor's
+     * height `south` and the east neighbor's height `east` (null for none), in 40 px courses picked
+     * from one 3-tile-by-2-course crag pattern by position, the corner piece where a course has both
+     * faces, and an uneven lip on top. The tile's own floor is the caller's.
+     */
+    cliff(x, y, z, { south = null, east = null, lip = true } = {}) {
+      const H2 = 'act2_harbor';
+      const i = (((x + y) % 3) + 3) % 3;
+      const n = (to) => (to == null ? 0 : Math.max(0, Math.ceil((z - to) / 40)));
+      const ns = n(south), ne = n(east);
+      for (let k = 1; k <= Math.max(ns, ne); k++) {
+        const base = z - k * 40, j = ((Math.round(base / 40) % 2) + 2) % 2;
+        if (k <= ns && k <= ne) add(H2, `cliff_corner_se_p${i}_c${j}`, x, y, base, 1, 1, 0.1);
+        else add(H2, `cliff_${k <= ns ? 's' : 'e'}_p${i}_c${j}`, x, y, base, 1, 1, 0.1);
+      }
+      if (lip && (ns || ne)) add(H2, `cliff_lip_${ns && ne ? 'se' : ns ? 's' : 'e'}_p${i}`, x, y, z, 1, 1, 0.05);
+    },
     /** Where characters stand: z for each walkable tile recorded, else `fallback`. */
     floorHeight(fallback = 0) { const m = new Map(heights); return (x, y) => m.get(key(x, y)) ?? fallback; },
     /**

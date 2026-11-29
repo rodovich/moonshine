@@ -55,6 +55,7 @@
 
 import { frame, split, POST } from '../lib/jobs.mjs';
 import { place, move, union } from '../lib/sdf.mjs';
+import { VIEW } from '../lib/render.mjs';
 import * as H from '../models/act2-harbor.mjs';
 
 const PI = Math.PI;
@@ -96,6 +97,10 @@ export default {
     // ---- The Goat Path
     for (const v of ['a', 'b', 'c']) out.push(floor(`path_${v}`, () => H.pathEarth({ variant: v })));
     out.push(floor('rock_shelf', () => H.rockShelf()));
+    // Natural rock tops for cliffs and outcrops (no slab joints); any mix tiles.
+    for (const v of [0, 1, 2]) out.push(floor(`rock_top${v ? `_${v}` : ''}`, () => H.rockTop({ variant: v })));
+    // The path's worn, pebbly edge: an overlay on a path tile toward a non-path neighbor.
+    for (const d of ['n', 'e', 's', 'w']) out.push(floor(`path_edge_${d}`, () => H.pathEdge(d)));
     out.push(arch('path_steps', () => H.pathSteps(), [1, 1], 40));
     // The cliff is modeled as a periodic sheet around the tile (crags bulge up to ~0.17 out of the
     // tile's face plane and cut back into it), and each frame keeps one tile-course's screen band:
@@ -104,10 +109,30 @@ export default {
     // neighbors' bands are the same band shifted (±32, ±16) along the face and 40 up a stack, so
     // they meet exactly: no seam, no gap, no overlap. Variants _1, _2 differ only inside the band.
     const band = (face) => (p, sx, sy) => (face === 's' ? sx > -32 && sx < 0 : sx > 0 && sx < 32) && sy < 15.5 - Math.abs(sx) / 2;
+    const RECT = { s: [-33, -43, 35, 62], e: [-2, -43, 35, 62], se: [-33, -43, 67, 62] };
     for (const face of ['s', 'e']) for (const v of [0, 1, 2]) {
       const n = `cliff_${face}${v ? `_${v}` : ''}`;
       out.push(split(n, () => H.cliffFace({ face, variant: v }), { [n]: band(face) },
-        { fp: [1, 1], h: 40, trimTop: true, render: { rect: face === 's' ? [-33, -43, 35, 62] : [-2, -43, 35, 62] } }));
+        { fp: [1, 1], h: 40, trimTop: true, render: { rect: RECT[face] } }));
+    }
+    // The big pattern: 3 tiles along a face by 2 courses, one frame per window. Pick
+    // cliff_<s|e>_p<i>_c<j> with i = (x + y) mod 3 and j = (course base z / 40) mod 2; the corner
+    // course cliff_corner_se_p<i>_c<j> (both faces of a column, rounded at the SE arris) replaces
+    // that column's cliff_s and cliff_e course. Every one continues its neighbors' pattern.
+    const bandSE = (p, sx, sy) => sx > -32 && sx < 32 && sy < 15.5 - Math.abs(sx) / 2;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+      for (const face of ['s', 'e', 'se']) {
+        const n = face === 'se' ? `cliff_corner_se_p${i}_c${j}` : `cliff_${face}_p${i}_c${j}`;
+        out.push(split(n, () => H.cliffFace({ face, phase: [i, j] }), { [n]: face === 'se' ? bandSE : band(face) },
+          { fp: [1, 1], h: 40, trimTop: true, render: { rect: RECT[face] } }));
+      }
+    }
+    // The uneven lip on top of a cliff (put it at the floor's height on the top course's tile,
+    // drawn after that floor): only the rock that stands above the cliff's top.
+    const above = (face) => (p, sx) => (face === 's' ? sx > -32 && sx < 0 : face === 'e' ? sx > 0 && sx < 32 : sx > -32 && sx < 32) && VIEW[2] * p.z > 0.006;
+    for (let i = 0; i < 3; i++) for (const face of ['s', 'e', 'se']) {
+      const n = `cliff_lip_${face}_p${i}`;
+      out.push(split(n, () => H.cliffLip({ face, phase: i }), { [n]: above(face) }, { fp: [1, 1], h: 6, render: { rect: [-34, -16, 70, 44] } }));
     }
     out.push(prop('rock_a', () => H.rockOutcrop('a'), [1, 1], 26));
     out.push(prop('rock_b', () => H.rockOutcrop('b'), [2, 1], 28));
