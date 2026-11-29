@@ -183,7 +183,7 @@ test.describe('isometric view', () => {
     expect(r.picked).toBe(false);
     expect(r.voidWith).toBeLessThan(before);
     // A sky fills the rest.
-    const after = await page.evaluate(() => { window.moonshine.world.mapDef.iso.sky = ['#4070c0', '#a0c8e8']; return window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.filter((v) => v.uncovered); });
+    const after = await page.evaluate(() => { window.moonshine.world.mapDef.iso.sky = { top: '#4070c0', bottom: '#a0c8e8' }; return window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.filter((v) => v.uncovered); });
     expect(after).toEqual([]);
     await page.evaluate(() => { const iso = window.moonshine.world.mapDef.iso; delete iso.sky; delete iso.backdrop; });
     expect(errors).toEqual([]);

@@ -22,6 +22,10 @@ const SLAB_Z = 64;
 const CUT_X = 112;
 const CUT_Y = 80; // overhead tiles float this high above their floor
 const SHADE = { top: 1, south: 0.8, east: 0.62 };
+// A hand-built map's camera may rise this far above its highest floor (two storeys).
+const BOUNDS_ABOVE = 240;
+// ...and this far below its lowest row's front (a stair down past the edge, the Court's squeeze).
+const BOUNDS_BELOW = 96;
 
 let nextId = 1;
 const idOf = (img) => img.__isoId || (img.__isoId = nextId++);
@@ -176,26 +180,31 @@ export class IsoRenderer {
   bounds(world) {
     const iso = this.model(world);
     const b = { x0: 0, x1: (iso.w + iso.h) * HW, y0: -iso.maxZ - 16, y1: (iso.w + iso.h) * HH + 16 };
-    // A hand-built scene: as high and as low as its pieces reach (a hill's
-    // top at z 1120, a stair going down below the map's last row).
+    // A hand-built scene: as high and as low as the map's own floors reach
+    // (a hill's top at z 1120, a stair going down below the map's last row),
+    // with room above the highest for what stands on it. Scenery beyond the
+    // map (filler roofs, the backdrop) never widens it. iso.bounds overrides
+    // any of { x0, x1, y0, y1 } (map screen px, as proj() gives), or is
+    // (g, computed) => bounds.
     const scene = this.sceneFor(world);
     if (scene) {
       if (this.sceneCache.bounds) return this.sceneCache.bounds;
       let y0 = Infinity;
       let y1 = -Infinity;
-      for (const d of scene) {
-        const sheet = isoSheet(d.s);
-        const name = sheet && (sheet.m.anims && sheet.m.anims[d.f] ? sheet.m.anims[d.f].frames[0] : d.f);
-        const f = sheet && sheet.raw(name);
-        if (!f) continue;
-        const q = proj(d.x, d.y, d.z, this.ox);
-        y0 = Math.min(y0, q.y - f.ay);
-        y1 = Math.max(y1, q.y - f.ay + f.h);
+      for (let y = 0; y < world.map.h; y++) {
+        for (let x = 0; x < world.map.w; x++) {
+          const z = this.floorZ(world, x + 0.5, y + 0.5);
+          y0 = Math.min(y0, proj(x, y, z, this.ox).y);
+          y1 = Math.max(y1, proj(x + 1, y + 1, z, this.ox).y);
+        }
       }
       if (y0 < Infinity) {
-        b.y0 = Math.min(b.y0, y0 - 16);
-        b.y1 = Math.max(b.y1, y1 + 16);
+        b.y0 = Math.min(b.y0, y0 - BOUNDS_ABOVE);
+        b.y1 = Math.max(b.y1, y1 + BOUNDS_BELOW);
       }
+      let o = world.mapDef.iso.bounds;
+      if (typeof o === 'function') o = safeCall(o, world.api, { ...b });
+      if (o) Object.assign(b, o);
       this.sceneCache.bounds = b;
     }
     return b;
@@ -382,6 +391,7 @@ export class IsoRenderer {
     if (!iso) return;
     let sky = iso.sky;
     if (typeof sky === 'function') sky = safeCall(sky, world.api);
+    if (sky && !Array.isArray(sky) && typeof sky === 'object') sky = [sky.top, sky.bottom].filter(Boolean);
     if (sky) {
       if (Array.isArray(sky)) {
         const gr = ctx.createLinearGradient(0, 0, 0, ISO_H);
@@ -389,6 +399,20 @@ export class IsoRenderer {
         ctx.fillStyle = gr;
       } else ctx.fillStyle = colorOf(sky);
       ctx.fillRect(0, 0, ISO_W, ISO_H);
+    }
+    // Far scenery (a skyline, a headland): frames placed on the screen,
+    // { s, f, x, y, parallax }. (x, y) is where the frame's anchor sits on
+    // screen; parallax 0 keeps it fixed to the camera, 1 moves it with the
+    // map, in between drifts slowly as the camera pans (from where the
+    // camera's x and y are 0).
+    let far = iso.far;
+    if (typeof far === 'function') far = safeCall(far, world.api);
+    for (const d of far || []) {
+      const sheet = isoSheet(d.s);
+      const f = sheet && sheet.ready && (sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f));
+      if (!f) continue;
+      const k = d.parallax ?? 0;
+      drawAnchored(ctx, f, Math.round((d.x ?? ISO_W / 2) - this.cx * k), Math.round((d.y ?? ISO_H / 2) - this.cy * k));
     }
     if (!iso.backdrop) return;
     const key = JSON.stringify(world.state.flags);
