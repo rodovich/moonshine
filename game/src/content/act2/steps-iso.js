@@ -13,7 +13,7 @@
 // (x6-7, rows 0-6) up to Lamp Street, 1120 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond, townBelow } from './iso-edges.js';
+import { townBelow, townAbove, blocksBeyond, ISLAND_SKY } from './iso-edges.js';
 import { composeSteps, STEPS_LAYOUT } from './steps.js';
 
 const W = 16;
@@ -121,16 +121,6 @@ function build(g) {
   S.floor(6, 41, 2, 1, { kind: 'pave_shade' });
   for (const x of [6, 7]) S.column(x, 41, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
 
-  // ---- The town either side of the Steps, stepping down the hill with them (the
-  // houses at the edges have their own faces).
-  for (const [y0, y1, z] of [[0, 10, 840], [11, 19, 600], [20, 29, 360], [30, 41, 0]]) {
-    townBeyond(S, { side: 'east', x: W - 1, y0, y1, z, faces: false });
-    townBeyond(S, { side: 'west', x: 0, y0, y1, z });
-  }
-
-  S.lowRoofs(0, 42, W, { z: -80 });
-  townBelow(S, { y: 42, w: W });
-
   // ---- Pots and the bench, on their landings.
   S.replay(calls.filter((c) => c.fn !== 'house'), (c) => ({ z: landingZ(c.args[1]) }));
 
@@ -154,5 +144,24 @@ function floorOf() {
   for (const [fx, y0, y1] of FLIGHTS) for (let y = y0; y <= y1; y++) for (const x of [fx, fx + 1]) S.stairs(x, y, { z: stairZ(y0, y) });
   return S.floorHeight(0);
 }
+// What lies around the Steps, beyond the map's edges (iso.backdrop: drawn behind the scene,
+// takes no clicks, doesn't move the camera's bounds), with the sea and sky behind it (iso.sky):
+// the town either side, stepping down the hill with the landings; Lamp Street's houses above
+// the top; the roofs below the arch into the Square.
+function backdrop() {
+  const B = isoScene();
+  // Each stretch of the hill: its rows, the landing below it, and the roofs' height (two storeys
+  // over the landing beside it).
+  for (const [y0, y1, zBase, zTop] of [[-8, 9, 600, 1032], [10, 19, 360, 792], [20, 29, 0, 552], [30, 49, -120, 192]]) {
+    blocksBeyond(B, { x0: W, x1: W + 9, y0, y1, zBase, zTop });
+    blocksBeyond(B, { x0: -10, x1: -1, y0, y1, zBase, zTop });
+  }
+  townAbove(B, { y: 0, x0: -8, w: W + 16, z: 1240, bands: 4 });
+  B.lowRoofs(0, 42, W, { z: -80 });
+  townBelow(B, { y: 42, w: W, bands: 4 });
+  return B.done();
+}
+const around = backdrop();
+
 // follows: the flags whose changes to the map this scene draws itself (the hollow step's states).
-export const stepsIso = { scene: (g) => build(g), floor: floorOf(), follows: ['step.open', 'counter.left', 'act4.started', 'epilogue'] };
+export const stepsIso = { scene: (g) => build(g), floor: floorOf(), follows: ['step.open', 'counter.left', 'act4.started', 'epilogue'], sky: ISLAND_SKY, backdrop: () => around };
