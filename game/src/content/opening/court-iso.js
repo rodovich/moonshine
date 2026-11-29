@@ -6,6 +6,8 @@
 // 96 px storey on row 11's south faces under pent roofs, the court at 0,
 // the eaves of the houses below it at -80.
 
+import { isoScene } from '../iso-kit.js';
+
 const W = 20;
 const DECK = 120;
 const STOREY = 96;
@@ -39,6 +41,11 @@ function scene(g) {
     const faces = crown ? [[`crown_s${x === 6 || x === 10 ? '_buttress' : ''}`, 160]] : [[x % 3 === 1 ? `house_s_window_${x > 12 ? 'rose' : 'blue'}` : 'house_s_plain', 120]];
     column(x, 0, DECK, faces, x === W - 1 ? [['house_e_plain', 120]] : [], ['roof_top', DECK + (crown ? 160 : 120)]);
   }
+
+  // The retaining wall under the court's south edge runs under the Pelletiers' corner too.
+  column(0, 23, -160, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
+  // The backdrop's east end needs the lower storey's east face too, as the roof rows have.
+  column(W - 1, 0, 0, [], [['facade_e_plain', STOREY], ['course24_e', 24]], null);
 
   // ---- The houses (rows 1-11): roof terraces on top (rows 1-9), pent roofs over rows 10-11.
   const cheryl = { 1: 'window_box', 3: 'door', 5: 'window' };
@@ -158,8 +165,69 @@ function scene(g) {
     add(C, step, x, 24, -40, 1, 1, 0.3);
     add(C, step, x, 25, -80, 1, 1, 0.3);
   }
-  return out;
+  return out.concat(SURROUNDS);
 }
+
+// ---- The town round the court, past the map's edges, so the screen never shows black
+// (client request, the isometric polish pass). Built once: nothing here changes with the story.
+// North: houses climbing the hill to the Crown, each row 80 px higher. West: the neighbors'
+// houses beside Cheryl's roof, and taller ones behind the Pelletiers'. South: the lower town in
+// bands, each 80 px lower.
+const rnd = (x, y, k) => {
+  let h = (x * 374761393 + y * 668265263 + k * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const PLASTER = ['white', 'white', 'ochre', 'rose', 'sky', 'sage', 'white'];
+function surrounds() {
+  const S = isoScene();
+  const block = (x0, y0, w, d, z, storeys) => {
+    const plaster = PLASTER[Math.floor(rnd(x0, y0, 1) * PLASTER.length)];
+    const roof = rnd(x0, y0, 2) < 0.45 ? 'hip' : 'flat';
+    const front = Array.from({ length: w }, (_, i) => (rnd(x0 + i, y0, 3) < 0.5 ? 'w' : '#')).join('');
+    const upper = Array.from({ length: storeys - 1 }, (_, k) => Array.from({ length: w }, (_, i) => (rnd(x0 + i, y0 + k, 4) < 0.6 ? 'w' : '#')).join(''));
+    S.house(x0, y0, w, d, { z, front, upper, storeys, plaster, roof, side: Array.from({ length: d }, (_, j) => (rnd(x0, y0 + j, 5) < 0.5 ? 'w' : '#')).join('') });
+  };
+  // North, up the hill behind the backdrop row (rows -1 and up).
+  for (let band = 0; band < 5; band++) {
+    const y0 = -2 - band * 2;
+    const z = DECK + 80 + band * 80;
+    // The hill under each band: a retaining terrace from the band below up to it.
+    if (band) S.terrace(-11, y0, W + 22, 2, { z, base: z - 80, walk: false });
+    else {
+      S.terrace(-11, y0, W + 11, 2, { z, base: 0, walk: false });
+      S.terrace(W, y0, 11, 2, { z, base: LOW - 60 - 80 * 6, walk: false }); // east of the court, down to the lowest band
+    }
+    for (let x = -10 + (band % 2); x < W + 10; x += 3) block(x, y0, 3, 2, z, 2);
+  }
+  // West, beside Cheryl's roof (rows 0-11) and behind the Pelletiers' house (rows 12-25).
+  for (let y = 0; y <= 10; y += 3) for (let x = -9; x <= -3; x += 3) block(x, y, 3, Math.min(3, 12 - y), 0, x === -3 ? 1 : 2);
+  for (let y = 0; y <= 10; y += 3) block(-1 - 1, y, 2, Math.min(3, 12 - y), 0, 1);
+  // (They end at row 23, the court's south edge, on a terrace down to the lower town.)
+  // (Only the wall under their fronts: a full terrace's east face would paint over the court's cobbles.)
+  for (let x = -12; x <= -1; x++) S.column(x, 23, LOW - 80, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
+  for (let y = 12; y <= 21; y += 3) for (let x = -10; x <= -1; x += 3) block(Math.max(x, -10), y, x === -1 ? 1 : 3, 3, 0, 3);
+  // South, the lower town below the court's south edge, in bands.
+  // East, under the art's bands of roofs past the low wall: each band's terrace steps down to the next.
+  for (let b = 0; b < 7; b++) S.terrace(W + 2 * b, -3, 2, 32, { z: LOW - 60 - 80 * b, base: LOW - 140 - 80 * b, walk: false });
+  // ... and more bands of roofs past the art's three.
+  for (let b = 3; b < 7; b++) for (let y = -3 + (b % 2); y <= 27; y += 2) S.lowRoofs(W + 2 * b, y, 2, { z: LOW - 80 * b });
+  // Each band stands on a terrace stepping down to the next, so no black shows between them.
+  for (let b = 0; b <= 4; b++) {
+    const y = 24 + 2 * b, base = LOW - 60 - 80 * b;
+    if (b === 0) {
+      // Under the court's own row of lower houses too, but not the Squeeze (x15-16), whose stair goes down there.
+      for (const [x0, w] of [[-12, 27], [17, 15]]) S.terrace(x0, y, w, 2, { z: base, base: base - 80, walk: false });
+      // The Squeeze's stair foot: wall from the next band up to the stair's last step.
+      for (const x of [15, 16]) S.column(x, 25, base - 80, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
+    }
+    else S.terrace(-12, y, W + 24, 2, { z: base, base: base - 80, walk: false });
+    if (b) S.lowRoofs(-12, y, W + 24, { z: LOW - 80 * b });
+  }
+  S.lowRoofs(-12, 24, 12, { z: LOW });
+  return S.done();
+}
+const SURROUNDS = surrounds();
 
 // Where characters stand (px), for the tiles they can walk on.
 function floor(x, y) {
@@ -178,6 +246,6 @@ const seated = (g) => g.player.pose === 'sit_tub_right';
 // The flags this scene follows. Where another flag changes the court's tiles
 // (a later act), the engine shows its own rough version of those tiles.
 const follows = ['act1.moonrise', 'tub.full', 'tub.plugged', 'fx.tub', 'fx.tap', 'fx.chimney', 'fx.cardigan',
-  'neighbor.stage', 'neighbor.sheetsMoved', 'fx.backline', 'oldMan.hasPepperKing', 'kid.hasTimer', 'piano.gone', 'epilogue'];
+  'neighbor.stage', 'neighbor.sheetsMoved', 'fx.backline', 'oldMan.hasPepperKing', 'kid.hasTimer', 'piano.gone', 'epilogue', 'fx.wellGrate'];
 
 export const courtIso = { scene, floor, follows, hide: (g) => (seated(g) ? ['player'] : []) };
