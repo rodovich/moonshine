@@ -408,9 +408,10 @@ export function isoScene() {
     /**
      * The roofs of the houses below a street's edge (cistern's lowhouse props), from x0 for w tiles,
      * their eaves at z. down: how far (px) their walls run on below the props' own (60 px), in plain
-     * plaster courses (town:low_<plaster>), so a band doesn't float over the sky; 0 for none.
+     * plaster courses (town:low_<plaster>), so a band doesn't float over the sky. Off by default: the
+     * walls draw after the floors, so use it only where nothing walkable lies in front of the band.
      */
-    lowRoofs(x0, y0, w, { z = -80, skip = [], down = 200 } = {}) {
+    lowRoofs(x0, y0, w, { z = -80, skip = [], down = 0 } = {}) {
       const LOW = { lowhouse_terra_2x2: 'ochre', lowhouse_flat_3x2: 'rose', lowhouse_flat_1x2: 'ochre', lowhouse_gable_2x2: 'ochre', lowhouse_flat_2x2_dome: 'rose', lowhouse_flat_3x2_stack: 'ochre' };
       const courses = Math.max(0, Math.ceil(down / 40));
       const walls = (k, x, kw, last) => {
