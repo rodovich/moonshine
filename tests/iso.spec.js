@@ -184,32 +184,68 @@ test.describe('isometric view', () => {
         // (Only where her figure has pixels; her outline's gaps aren't her.)
         if (!(k.entity && k.entity.id === 'counting_woman')) missed.push(f);
       }
-      // A scene piece's box doesn't take clicks where it's clear: find a clear
-      // pixel inside some piece's box, and the click there isn't that piece's.
-      let passThrough = null;
-      for (const h of ren.hits) {
-        if (h.type !== 'd' || h.d.layer < 0.1 || h.strip || !h.rect.img.getContext) continue;
-        const ctx = h.rect.img.getContext('2d');
-        const { width: W, height: H } = h.rect.img;
-        const data = ctx.getImageData(0, 0, W, H).data;
-        for (let y = 4; y < H - 4 && !passThrough; y += 3) {
-          for (let x = 4; x < W - 4; x += 3) {
-            let clear = true;
-            for (let dy = -3; dy <= 3 && clear; dy++) for (let dx = -3; dx <= 3; dx++) if (data[((y + dy) * W + x + dx) * 4 + 3]) { clear = false; break; }
-            if (!clear) continue;
-            const k = g.view.pick(w, h.rect.x + x, h.rect.y + y);
-            const own = k.tx != null && k.tx >= h.d.x0 && k.tx < h.d.x0 + h.d.fw && k.ty >= h.d.y0 && k.ty < h.d.y0 + h.d.fd && !k.entity;
-            passThrough = { piece: `${h.d.s}:${h.d.f}`, own };
-            break;
-          }
-        }
-        if (passThrough) break;
-      }
-      return { missed, passThrough };
+      return { missed };
     });
     expect(r.missed).toEqual([]);
-    expect(r.passThrough, 'a scene piece with a clear patch inside its box').not.toBeNull();
-    expect(r.passThrough.own).toBe(false);
+
+    // A scene piece takes clicks only on its pixels. The test puts a known
+    // piece of its own (the court's lemon tree: a thin trunk under a round
+    // canopy) on an open tile near Cheryl, so the probe doesn't depend on the
+    // map's dressing or on which frames happen to have been cut.
+    const spot = await page.evaluate(() => {
+      const g = window.moonshine;
+      const w = g.world;
+      const ren = g.view.renderer;
+      const p = w.player;
+      for (const [dx, dy] of [[1, 1], [0, 1], [1, 0], [-1, 1], [1, -1], [0, 2], [2, 0], [2, 2]]) {
+        const x = p.x + dx;
+        const y = p.y + dy;
+        if (!w.map.inBounds(x, y) || w.map.solid(x, y) || w.entities.some((e) => e.occupies(x, y))) continue;
+        const s = g.view.tileCenter(w, x, y);
+        if (s.x < 120 || s.x > 520 || s.y < 200 || s.y > 420) continue;
+        const z = ren.floorZ(w, x + 0.5, y + 0.5);
+        w.mapDef.iso.extend = [(api, list, kit) => { kit.add(list, 'cistern', 'lemon_tree', x, y, z); return list; }];
+        ren.sceneCache = null;
+        return { x, y };
+      }
+      return null;
+    });
+    expect(spot, 'an open tile near Cheryl for the test piece').not.toBeNull();
+    await waitFor(page, ([x, y]) => window.moonshine.view.renderer.hits.some((h) => h.type === 'd' && h.d.f === 'lemon_tree' && h.d.x0 === x && h.d.y0 === y && h.rect.img.getContext), [spot.x, spot.y], 15000);
+    const probe = await page.evaluate(([tx, ty]) => {
+      const g = window.moonshine;
+      const w = g.world;
+      const ren = g.view.renderer;
+      const h = ren.hits.find((h) => h.type === 'd' && h.d.f === 'lemon_tree' && h.d.x0 === tx && h.d.y0 === ty);
+      const { width: W, height: H } = h.rect.img;
+      const data = h.rect.img.getContext('2d').getImageData(0, 0, W, H).data;
+      // The first 7×7 patch of the frame (from the top) that's all clear, and
+      // the first that's all opaque, in screen px.
+      const patch = (want) => {
+        for (let y = 4; y < H - 4; y++) {
+          for (let x = 4; x < W - 4; x++) {
+            let ok = true;
+            for (let dy = -3; dy <= 3 && ok; dy++) for (let dx = -3; dx <= 3; dx++) if (!!data[((y + dy) * W + x + dx) * 4 + 3] !== want) { ok = false; break; }
+            if (ok) return { x: h.rect.x + x, y: h.rect.y + y };
+          }
+        }
+        return null;
+      };
+      const clear = patch(false);
+      const solid = patch(true);
+      const at = (q) => { const k = g.view.pick(w, q.x, q.y); return { tx: k.tx, ty: k.ty, entity: k.entity ? k.entity.id : null }; };
+      const out = { clear, solid, onSolid: solid && at(solid), onClear: clear && at(clear) };
+      // Without the piece, the clear point picks the same thing.
+      delete w.mapDef.iso.extend;
+      ren.sceneCache = null;
+      g.render();
+      out.onClearWithout = clear && at(clear);
+      return out;
+    }, [spot.x, spot.y]);
+    expect(probe.clear, "a clear patch in the piece's frame").not.toBeNull();
+    expect(probe.solid, "an opaque patch in the piece's frame").not.toBeNull();
+    expect(probe.onSolid, 'a click on its pixels picks its tile').toEqual({ tx: spot.x, ty: spot.y, entity: null });
+    expect(probe.onClear, 'a click on its clear pixels passes through').toEqual(probe.onClearWithout);
     // And by mouse, holding the guidebook: the click uses it on her.
     await page.evaluate(() => { window.moonshine.world.control.holding = 'guidebook'; });
     const p = await page.evaluate(() => { const g = window.moonshine; const r = g.world.entity('counting_woman').isoRect; return g.display.toClient(r.x + r.w / 2, r.y + r.h * 0.85); });
