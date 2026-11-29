@@ -163,6 +163,12 @@ test.describe('isometric view', () => {
     const errors = await boot(page, '?view=iso&map=hundred_steps&x=11&y=18&flags=act1.moonrise,act2.started,n.stepsArrived,piano.slid,movers.met&items=guidebook&seed=3');
     await readAll(page);
     await waitIdle(page);
+    // The hand-built scene drawn (its art loaded), with her in it.
+    await waitFor(page, () => {
+      const g = window.moonshine;
+      const ren = g.view.renderer;
+      return ren.sceneReady(g.world) && ren.hits.some((h) => h.type === 'd' && h.d.layer >= 1) && !!g.world.entity('counting_woman').isoRect;
+    }, null, 15000);
     const r = await page.evaluate(() => {
       const g = window.moonshine;
       const w = g.world;
@@ -182,7 +188,7 @@ test.describe('isometric view', () => {
       // pixel inside some piece's box, and the click there isn't that piece's.
       let passThrough = null;
       for (const h of ren.hits) {
-        if (h.type !== 'd' || h.d.layer < 1 || !h.rect.img.getContext) continue;
+        if (h.type !== 'd' || h.d.layer < 0.1 || h.strip || !h.rect.img.getContext) continue;
         const ctx = h.rect.img.getContext('2d');
         const { width: W, height: H } = h.rect.img;
         const data = ctx.getImageData(0, 0, W, H).data;
@@ -202,7 +208,8 @@ test.describe('isometric view', () => {
       return { missed, passThrough };
     });
     expect(r.missed).toEqual([]);
-    expect(r.passThrough && r.passThrough.own).toBe(false);
+    expect(r.passThrough, 'a scene piece with a clear patch inside its box').not.toBeNull();
+    expect(r.passThrough.own).toBe(false);
     // And by mouse, holding the guidebook: the click uses it on her.
     await page.evaluate(() => { window.moonshine.world.control.holding = 'guidebook'; });
     const p = await page.evaluate(() => { const g = window.moonshine; const r = g.world.entity('counting_woman').isoRect; return g.display.toClient(r.x + r.w / 2, r.y + r.h * 0.85); });
