@@ -47,6 +47,14 @@ function scene(g) {
   // The backdrop's east end needs the lower storey's east face too, as the roof rows have.
   column(W - 1, 0, 0, [], [['facade_e_plain', STOREY], ['course24_e', 24]], null);
 
+  // The ground floors inside the houses, under their roofs: what a cut-away facade shows when
+  // Cheryl stands at her door or at the foot of the stair (the polish pass's no-black check).
+  for (let y = 1; y <= 11; y++) for (let x = 0; x < W; x++) if (!(x === 7 && y >= 9)) add('flat', (x * 7 + y * 3) % 5 === 0 ? 'floor_1' : 'floor_0', x, y, 0, 1, 1, 0);
+  // ... and the rooms' back wall under the roof terraces' edge (row 9's south faces).
+  // ... and the inside of Her Next Door's west wall, beside the stair (x7's east faces).
+  for (const y of [9, 10, 11]) column(7, y, 0, [], [['facade_e_plain', STOREY], ['course24_e', 24]], null);
+  for (let x = 0; x < W; x++) if (x !== 7) column(x, 9, 0, [['facade_s_plain', STOREY], ['course24_s', 24]], [], null);
+
   // ---- The houses (rows 1-11): roof terraces on top (rows 1-9), pent roofs over rows 10-11.
   const cheryl = { 1: 'window_box', 3: 'door', 5: 'window' };
   const nb = { 11: 'window', 13: 'window_box', 14: 'door', 16: 'window', 18: 'window_box' };
