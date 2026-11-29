@@ -163,7 +163,16 @@ test.describe('isometric view', () => {
     await waitIdle(page);
     await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world), null, 10000);
     const voidAt = () => window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.reduce((n, v) => n + v.uncovered, 0);
+    // The court's own scene fills its surroundings; keep only its pieces on the map, so the void
+    // shows past the north and west edges for the backdrop and sky to fill.
+    await page.evaluate(() => {
+      const iso = window.moonshine.world.mapDef.iso;
+      iso.sceneWithSurrounds = iso.scene;
+      iso.scene = (g) => iso.sceneWithSurrounds(g).filter((d) => d.x - (d.fw || 1) / 2 >= 0 && d.y - (d.fd || 1) / 2 >= 0);
+      window.moonshine.view.renderer.sceneCache = null;
+    });
     const before = await page.evaluate(`(${voidAt})()`);
+    expect(before).toBeGreaterThan(0);
     // A backdrop piece beyond the map's north corner, where the court shows the void.
     await page.evaluate(() => {
       const iso = window.moonshine.world.mapDef.iso;
@@ -185,7 +194,7 @@ test.describe('isometric view', () => {
     // A sky fills the rest.
     const after = await page.evaluate(() => { window.moonshine.world.mapDef.iso.sky = { top: '#4070c0', bottom: '#a0c8e8' }; return window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.filter((v) => v.uncovered); });
     expect(after).toEqual([]);
-    await page.evaluate(() => { const iso = window.moonshine.world.mapDef.iso; delete iso.sky; delete iso.backdrop; });
+    await page.evaluate(() => { const iso = window.moonshine.world.mapDef.iso; delete iso.sky; delete iso.backdrop; iso.scene = iso.sceneWithSurrounds; delete iso.sceneWithSurrounds; });
     expect(errors).toEqual([]);
   });
 
