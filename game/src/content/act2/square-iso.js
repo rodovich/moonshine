@@ -34,15 +34,25 @@ function build(g) {
   // ---- The square, and the shaded way through the arch to the Steps (x11-12, rows 0-3).
   S.floor(0, 4, W, 12, { kind: 'pave' });
 
-  // ---- North: the Shop, two houses, the Mayor's office (square.js's calls), the lamps.
-  S.replay(calls, (c) => (c.fn === 'house' ? HOUSE_ISO[c.args[0]] : {}));
-  // The arch between the houses, at the passage's far end (rows 0-1), the passage open to the
-  // sky in front of it. While the piano is wedged in the arch (the piano_arch object, x11-12,
-  // rows 0-1), the houses either side would hide it, so the scene draws its back end at the
-  // passage's mouth, where the Square can see it, and clicks on it reach the object.
-  S.house(11, 0, 2, 2, { front: 'AA', plaster: 'ochre', roof: 'flat' });
-  if (!flag('piano.slid')) S.add('piano', 'piano_back', 11, 2, 0, 2, 2, 1);
+  // ---- North: the Shop, a house, the Mayor's office (square.js's calls), the lamps.
+  // The block east of the passage (x13-15, the SNES map's third house) is a walled garden in the
+  // isometric view: from the Square any house there stands directly in front of the passage's far
+  // end on screen and would hide the arch, the piano wedged in it, and the exit row.
+  const east = calls.find((c) => c.fn === 'house' && c.args[0] === 13);
+  S.replay(calls.filter((c) => c !== east), (c) => (c.fn === 'house' ? HOUSE_ISO[c.args[0]] : {}));
+  // The arch (x11-12), where the SNES map has it, and while the piano is wedged in it, the piano
+  // exactly on the tiles the game treats as solid (the piano_arch object, rows 0-1), so nothing
+  // walkable is drawn over and nothing solid is drawn as empty (client request). Clicks on the
+  // drawing reach the object. The arch is its arched face alone, standing just past the map's top
+  // edge (row -1, the Steps' side of the exit row), so nothing on the map is hidden behind it.
+  for (const x of [11, 12]) S.column(x, -1, 0, [['w_ochre_s_arch', 96]], [], ['roof_ochre', 96]);
+  if (!flag('piano.slid')) S.add('piano', 'piano_back', 11, 0, 0, 2, 2, 1);
   S.floor(11, 0, 2, 4, { kind: 'pave_shade' });
+  // The garden (solid on the map): a low wall round it, plants and a lemon tree in it.
+  for (let y = 0; y <= 3; y++) for (let x = 13; x <= 15; x++) S.column(x, y, 0, y === 3 ? [['retain_s', 16]] : [], [], ['yard_1', 16]);
+  for (let x = 13; x <= 15; x++) S.prop('cistern', 'parapet_x_n', x, 3, 16);
+  S.prop('cistern', 'lemon_tree', 14, 1, 16);
+  S.pot(13, 0, 'pot_bay', 16); S.pot(15, 2, 'pot_geranium', 16); S.pot(13, 2, 'pot_geranium', 16);
   // The Shop window (the straw hat, then the Keeper's telescope), and the Mayor's door and plaque.
   S.prop(LM, flag('window.telescope') ? 'shopfront_scope' : 'shopfront_hat', 6, 3, 0, 2, 1);
   S.prop(LM, 'mayor_front', 19, 3, 0, 2, 1);

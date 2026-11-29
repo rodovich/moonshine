@@ -52,6 +52,8 @@ function build(g) {
     S.prop('cistern', x === 10 || x === 13 ? 'parapet_pier' : 'parapet_x_n', x, 14, 0);
   }
   S.lowRoofs(0, 15, W, { z: -80, skip: [11, 12] });
+  // The plaza's east edge: its retaining wall down to the roofs below (the art review).
+  for (let y = 7; y <= 13; y++) S.column(W - 1, y, -120, [], [['retain_e', 40], ['retain_e', 40], ['retain_e', 40]], null);
   stairWell(S, { xs: [11, 12], rows: [[14, 0], [15, -40]] });
   for (const x of [11, 12]) { S.stairs(x, 14, { dir: 'down', z: 0 }); S.stairs(x, 15, { dir: 'down', z: -40 }); }
 
