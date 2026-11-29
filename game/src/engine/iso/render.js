@@ -239,7 +239,7 @@ export class IsoRenderer {
     // a faded wall can tell where nothing is behind it.
     const bg = this.voidColor || (world.mapDef.background ? colorOf(world.mapDef.background) : '#000000');
     ctx.clearRect(0, 0, ISO_W, ISO_H);
-    this.drawBackdrop(ctx, world, ms);
+    const back = this.drawBackdrop(world, ms);
 
     // What to draw: cells, entities, slabs, each with a depth key.
     const items = [];
@@ -381,8 +381,10 @@ export class IsoRenderer {
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
     for (const e of ghosts) this.drawGhost(ctx, e);
+    // Under everything: the sky and backdrop, then the void.
     ctx.save();
     ctx.globalCompositeOperation = 'destination-over';
+    if (back) ctx.drawImage(back, 0, 0);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, ISO_W, ISO_H);
     ctx.restore();
@@ -392,12 +394,25 @@ export class IsoRenderer {
   // colors down the screen) and its backdrop (iso.backdrop: (g, kit) =>
   // drawables, like a scene's, often beyond the map's edges: the town below,
   // the open sea). Backdrop pieces don't take clicks or move the camera's bounds.
-  drawBackdrop(ctx, world, ms) {
+  // Drawn on a layer of its own, which goes under the scene at the end (so a
+  // faded wall in front of the sky is solid there, like over the void).
+  // Returns the layer, or null if the map has none of these.
+  drawBackdrop(world, ms) {
     const iso = world.mapDef.iso;
-    if (!iso) return;
+    if (!iso || !(iso.sky || iso.far || iso.backdrop)) return null;
+    if (!this.backLayer) this.backLayer = canvas(ISO_W, ISO_H);
+    const ctx = this.backLayer.getContext('2d');
+    ctx.clearRect(0, 0, ISO_W, ISO_H);
+    this.drawBackdropOn(ctx, world, ms);
+    return this.backLayer;
+  }
+
+  drawBackdropOn(ctx, world, ms) {
+    const iso = world.mapDef.iso;
     let sky = iso.sky;
     if (typeof sky === 'function') sky = safeCall(sky, world.api);
     if (sky && !Array.isArray(sky) && typeof sky === 'object') sky = [sky.top, sky.bottom].filter(Boolean);
+    if (sky && this.skyColor) sky = this.skyColor; // (the survey finding where the sky shows)
     if (sky) {
       if (Array.isArray(sky)) {
         const gr = ctx.createLinearGradient(0, 0, 0, ISO_H);
