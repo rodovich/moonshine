@@ -115,7 +115,9 @@ function build(g) {
     if (!b) continue;
     // Windows (and a door near the front) on the side the climb sees, too.
     const side = Array.from({ length: b.d }, (_, i) => (i === b.d - 2 && b.d > 3 ? 'D' : i % 2 ? 'w' : '#')).join('');
-    S.house(x0, b.y0, top.length, b.d, { z: b.z, front: top, upper: top.replace(/D/g, 'w'), side, storeys: 2, plaster: PLASTER[palette] || 'white', roof: 'flat' });
+    // The houses round the hollow step are dressed (grand): the story points there.
+    const grand = ['5,12', '0,22', '12,22'].includes(`${x0},${y0}`);
+    S.house(x0, b.y0, top.length, b.d, { grand, z: b.z, front: top, upper: top.replace(/D/g, 'w'), side, storeys: 2, plaster: PLASTER[palette] || 'white', roof: 'flat' });
   }
   // The block west of flight 2 (x0, rows 11-15).
   S.house(0, 11, 1, 5, { z: 600, storeys: 2, side: '#w#w#', plaster: 'white', roof: 'flat' });

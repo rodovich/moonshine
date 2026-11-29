@@ -30,7 +30,8 @@ function build(g) {
   S.lowRoofs(0, 0, W, { z: -40 });
 
   // ---- The north edge: the small houses and the Clockmaker's (crown.js's house() calls).
-  S.replay(calls.filter((c) => c.fn === 'house'), (c) => ({ roof: c.args[0] === 9 ? 'hip' : 'flat' }));
+  // The Clockmaker's (x9) is dressed (grand): the story points there.
+  S.replay(calls.filter((c) => c.fn === 'house'), (c) => (c.args[0] === 9 ? { roof: 'hip', grand: true } : { roof: 'flat' }));
   // The Bell Tower (x2-7, rows 3-6), its door on row 6.
   S.prop(LM, 'bell_tower', 2, 3, 0, 6, 4);
   // The Archive under the Blue Dome: a deep two-storey block (x15-22, rows 0-6), the dome on its roof.
