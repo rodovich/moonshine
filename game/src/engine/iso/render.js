@@ -235,9 +235,10 @@ export class IsoRenderer {
     this.cy = cy;
     // The void: black, or the map's background color. (The no-black check
     // sets voidColor to tell what nothing covers.)
+    // It goes under everything at the end: until then the frame is clear, so
+    // a faded wall can tell where nothing is behind it.
     const bg = this.voidColor || (world.mapDef.background ? colorOf(world.mapDef.background) : '#000000');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, ISO_W, ISO_H);
+    ctx.clearRect(0, 0, ISO_W, ISO_H);
     this.drawBackdrop(ctx, world, ms);
 
     // What to draw: cells, entities, slabs, each with a depth key.
@@ -380,6 +381,11 @@ export class IsoRenderer {
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
     for (const e of ghosts) this.drawGhost(ctx, e);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, ISO_W, ISO_H);
+    ctx.restore();
   }
 
   // Behind everything: the map's sky (iso.sky: a color, or [top, bottom]
@@ -625,14 +631,28 @@ export class IsoRenderer {
     const q = proj(d.x, d.y, d.z, this.ox);
     const x = q.x - this.cx;
     const y = q.y - this.cy;
-    if (faded) ctx.globalAlpha = 0.35;
-    if (strip) {
-      // One screen column of it: image x from the anchor's column.
-      const sx0 = Math.max(0, Math.round(f.ax + strip[0]));
-      const sx1 = Math.min(f.img.width, Math.round(f.ax + strip[1]));
-      if (sx1 > sx0) ctx.drawImage(f.img, sx0, 0, sx1 - sx0, f.img.height, Math.round(x - f.ax) + sx0, Math.round(y - f.ay), sx1 - sx0, f.img.height);
-    } else drawAnchored(ctx, f, x, y);
-    ctx.globalAlpha = 1;
+    const paint = () => {
+      if (strip) {
+        // One screen column of it: image x from the anchor's column.
+        const sx0 = Math.max(0, Math.round(f.ax + strip[0]));
+        const sx1 = Math.min(f.img.width, Math.round(f.ax + strip[1]));
+        if (sx1 > sx0) ctx.drawImage(f.img, sx0, 0, sx1 - sx0, f.img.height, Math.round(x - f.ax) + sx0, Math.round(y - f.ay), sx1 - sx0, f.img.height);
+      } else drawAnchored(ctx, f, x, y);
+    };
+    if (faded) {
+      // See-through only over what's already drawn behind it (her, the
+      // floor); where nothing is behind it, solid, so the fade never opens
+      // onto the void. (The frame starts transparent; draw() puts the void
+      // color under everything at the end.)
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.globalCompositeOperation = 'source-atop';
+      paint();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'destination-over';
+      paint();
+      ctx.restore();
+    } else paint();
     d.topZ = d.z + (f.hpx || Math.max(0, f.ay - HH)); // how high it rises
     d.rect = { anchorX: f.ax, x: Math.round(x - f.ax), y: Math.round(y - f.ay), w: f.img.width, h: f.img.height, img: f.img, flip: false, scale: 1 };
     if (pickable && (!faded || d.layer < 0.1)) this.hits.push({ type: 'd', d, rect: d.rect, strip });
