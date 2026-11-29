@@ -573,11 +573,14 @@ export function rockTop({ variant = 0 } = {}) {
   };
   const m = mat((x, y, z, lx, ly, lz, nx, ny, nz) => {
     const F = field(x, y);
-    let c = tint(mix(hex('#c4c1b8'), hex('#aaa8a2'), F.tone), 0.95 + (F.h / 0.05) * 0.35);
-    if (F.pit > 0.8) c = mix(c, hex('#9a9aa0'), sstep(0.8, 0.9, F.pit) * 0.45); // solution hollows, damp
-    if (F.pit > 0.88) c = mix(c, hex('#6a7448'), 0.45); // a little scrub in the deepest
-    if (F.li > 0.64) c = mix(c, hex('#b0b49c'), sstep(0.64, 0.72, F.li) * 0.4); // grey-green lichen
-    else if (F.li < 0.33) c = mix(c, hex('#cdb88a'), sstep(0.33, 0.26, F.li) * 0.25); // ochre staining
+    // Wider tone and stronger patches than before (an even grey read as concrete, review): darker
+    // weathered patches, grey-green lichen, ochre stains. (Cracks along a contour of the tone field
+    // closed into small rings repeating tile by tile, so there are none.)
+    let c = tint(mix(hex('#cac6ba'), hex('#96948e'), sstep(0.25, 0.75, F.tone)), 0.95 + (F.h / 0.05) * 0.35);
+    if (F.pit > 0.8) c = mix(c, hex('#8e8e94'), sstep(0.8, 0.9, F.pit) * 0.55); // solution hollows, damp
+    if (F.pit > 0.88) c = mix(c, hex('#5e6a3e'), 0.55); // a little scrub in the deepest
+    if (F.li > 0.6) c = mix(c, hex('#a4ac88'), sstep(0.6, 0.7, F.li) * 0.6); // grey-green lichen
+    else if (F.li < 0.36) c = mix(c, hex('#cfb27c'), sstep(0.36, 0.26, F.li) * 0.4); // ochre staining
     return c;
   }, { tag: 'floor', spec: 0.04, shin: 8 });
   return heightfield((x, y) => -0.015 + field(x, y).h, m);
