@@ -198,7 +198,7 @@ class StaticLayer {
         for (let Y = y0; Y <= y1; Y++) {
           const k = `${X},${Y}`;
           let t = this.tiles.get(k);
-          if (!t) this.tiles.set(k, (t = { X, Y, items: [], anims: [], canvases: new Map() }));
+          if (!t) this.tiles.set(k, (t = { X, Y, items: [], anims: [], canvases: new Map(), jobs: new Map() }));
           t.items.push(it);
           if (anim && !t.anims.some((a) => a.sheet === sheet && a.name === anim)) t.anims.push({ sheet, name: anim });
         }
@@ -229,32 +229,47 @@ class StaticLayer {
     if (sx1 > sx0) g.drawImage(f.img, sx0, 0, sx1 - sx0, f.img.height, x + sx0, y, sx1 - sx0, f.img.height);
   }
 
-  // Tile t's canvas for ms, drawn if need be.
+  // Draw tile t's canvas for state `key` (at ms), a few pieces at a time
+  // until `deadline`, resuming where it left off; the canvas when finished,
+  // else null.
+  build(t, ms, key, deadline = Infinity) {
+    let job = t.jobs.get(key);
+    if (!job) {
+      const c = canvas(CHUNK, CHUNK);
+      // The bleed under all the floors first (two passes of the floors), then the pieces.
+      const steps = this.bleed ? [...t.items.filter((it) => it.d.layer === 0).flatMap((it) => [[it, -1], [it, 1]]), ...t.items.map((it) => [it, 0])] : t.items.map((it) => [it, 0]);
+      job = { c, g: c.getContext('2d'), steps, i: 0, ms };
+      t.jobs.set(key, job);
+    }
+    const x0 = t.X * CHUNK;
+    const y0 = t.Y * CHUNK;
+    while (job.i < job.steps.length) {
+      const end = Math.min(job.steps.length, job.i + 8);
+      for (; job.i < end; job.i++) this.paint(job.g, job.steps[job.i][0], job.ms, x0, y0, job.steps[job.i][1]);
+      if (job.i < job.steps.length && performance.now() > deadline) return null;
+    }
+    t.jobs.delete(key);
+    t.canvases.set(key, job.c);
+    return job.c;
+  }
+
+  // Tile t's canvas for ms, finished now if need be.
   canvas(t, ms, key = this.stateKey(t, ms)) {
     let c = t.canvases.get(key);
-    if (c === undefined) {
-      c = canvas(CHUNK, CHUNK);
-      const g = c.getContext('2d');
-      const x0 = t.X * CHUNK;
-      const y0 = t.Y * CHUNK;
-      if (this.bleed) {
-        for (const it of t.items) {
-          if (it.d.layer !== 0) continue;
-          this.paint(g, it, ms, x0, y0, -1);
-          this.paint(g, it, ms, x0, y0, 1);
-        }
-      }
-      for (const it of t.items) this.paint(g, it, ms, x0, y0);
-      t.canvases.set(key, c);
-    }
+    if (c === undefined) c = this.build(t, ms, key);
     canvasLru.delete(c);
     canvasLru.set(c, { t, key });
+    this.trim();
+    return c;
+  }
+
+  // Drop the least recently used canvases over the limit (drawn again if needed).
+  trim() {
     while (canvasLru.size > MAX_CANVASES) {
       const [old, o] = canvasLru.entries().next().value;
       canvasLru.delete(old);
-      o.t.canvases.delete(o.key); // drawn again if needed
+      o.t.canvases.delete(o.key);
     }
-    return c;
   }
 
   // The tiles over the screen, with `ring` more round it.
@@ -324,17 +339,34 @@ class StaticLayer {
     const step = (t, at) => {
       if (performance.now() > deadline) return false;
       const key = this.stateKey(t, at);
-      if (!t.canvases.has(key)) this.canvas(t, at, key);
+      if (t.canvases.has(key)) return true;
+      const c = this.build(t, at, key, deadline);
+      if (!c) return false;
+      canvasLru.set(c, { t, key });
+      this.trim();
       return true;
     };
-    let more = true;
     const ahead = (t) => {
-      if (!step(t, ms)) return (more = false);
-      if (t.anims.length) for (const dt of soon) if (!step(t, ms + dt)) return (more = false);
+      if (!step(t, ms)) return false;
+      if (t.anims.length) for (const dt of soon) if (!step(t, ms + dt)) return false;
       return true;
     };
-    this.each(0, ahead);
-    if (more) this.each(1, ahead);
+    // The tiles on screen first, then those round it nearest where the
+    // camera will be in half a second at its present speed.
+    const cx = this.r.cx;
+    const cy = this.r.cy;
+    const v = this.lastCam ? { x: cx - this.lastCam.x, y: cy - this.lastCam.y } : { x: 0, y: 0 };
+    this.lastCam = { x: cx, y: cy };
+    const px = cx + ISO_W / 2 + v.x * 30;
+    const py = cy + ISO_H / 2 + v.y * 30;
+    const on = [];
+    this.each(0, (t) => { on.push(t); });
+    const seen = new Set(on);
+    const near = [];
+    this.each(2, (t) => { if (!seen.has(t)) near.push(t); });
+    const dist = (t) => Math.hypot(t.X * CHUNK + CHUNK / 2 - px, t.Y * CHUNK + CHUNK / 2 - py);
+    near.sort((a, b) => dist(a) - dist(b));
+    for (const t of [...on, ...near.slice(0, 24)]) if (!ahead(t)) return;
   }
 }
 

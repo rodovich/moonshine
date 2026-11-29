@@ -22,6 +22,15 @@ The client asked for a second version of Moonshine: "a 640x480 version with a 2:
 - **Each map may carry an `iso` description** alongside its layers: per-tile heights and kinds (floor, step, wall block, roof, water) and which isometric art to draw. Content tasks write it per map.
 - **A converter drafts it** from the map's existing layers and collision, so every map renders in the isometric view from the start (roughly), and content tasks hand-correct each map to full quality act by act. The whole game stays playable in both views at all times. A map with isometric art is described by a scene, `iso: { scene: (g) => [drawables], floor: (x, y) => z }`, agreed between the engine and art tasks: drawables are the art's frames placed at footprint centers and base heights, walls are columns of stacked face pieces, and the scene follows the story's flags. Without one, the converter's draft shows, correctable with `iso: { cells: [...] }` overrides. Both formats are in the engine README, "Isometric view". Until a map has isometric art, its SNES tiles are drawn sheared onto the floor diamonds and wall faces, and its characters and props at 2×.
 
+## Frame budget
+
+The isometric view holds 60 frames a second (16.7 ms a frame) with margin, on every outdoor map of the opening and Act 2, at each map's heaviest views (decided by the orchestrator after the client found the Hundred Steps sluggish, 2026-11-29). `tests/iso-perf.spec.js` enforces it in the full tier, timing every frame's render on the real clock at the three heaviest views of each map, standing and walking:
+
+- **Desktop and phone viewports** (the desktop and phone projects): the median frame within **8 ms** (half the frame: 2× margin, room for a slower or busier computer), and no frame over **16.7 ms**.
+- **A slow CPU** (Chromium throttled 4×, about a mid-range phone, in the phone project): the median frame within **16.7 ms**. A map over it is measured once more and keeps the lower median, as the SNES view's slow-CPU test does, since other tests sharing the machine only ever add time.
+
+How the renderer stays in it (engine README, "Isometric view"): scenery that never moves is drawn once into map tiles and copied to the screen; only the areas round characters, effects, and fading walls are drawn piece by piece. Scenes can be as detailed as the art needs; what costs time is many pieces *moving*. Measured on 2026-11-29 (the Hundred Steps, main plus the art task's building detail, median / worst frame): 17.4 / 23.9 ms before, 3.3 / 4.3 ms after; throttled 4×, 70.9 / 85.4 ms before, 13.2 / 16.3 ms after.
+
 ## Art
 
 - **The benchmark is a mid/late-90s PC game:** higher resolution, many more colors (16-bit color, with 256-color-per-scene discipline where it helps the look), detailed tiles and characters with a pre-rendered feel, era-appropriate UI (bevelled panels, a proper inventory window). The art is original: it draws on the era without imitating any particular game. The city, characters, and palette identity carry over from the SNES version so both read as the same Tessel.

@@ -55,6 +55,7 @@ The engine's own decisions (grid-stepped movement, display scaling, text style, 
 - **People who move between maps are defined once** in `content.characters` with an `at(g)` placement, rather than duplicated per map.
 - **Lighting (dusk, night, day) is an engine layer**, declared per map and changeable mid-scene, separate from the Wrongness's screen effects.
 - **No black in the isometric view** (the client's request, 2026-11-29: "the visible area is completely drawn"). Outdoor maps fill the screen with scenery to its edges, beyond the walkable map where needed, using `iso.sky` and `iso.backdrop` (engine README, "No black"). `tests/iso-void.spec.js` enforces it on every outdoor map of the opening and Act 2 from every reachable tile, with no pixels allowed. A hand-built map's camera bounds come from its own tiles' floor heights, not its scene's pieces, so scenery added around a map doesn't widen them (the Act 2 builder's request).
+- **The isometric view holds 60 fps with margin** on the opening's and Act 2's outdoor maps, desktop and phone, enforced by `tests/iso-perf.spec.js` (budget and measurements in [iso.md](iso.md), "Frame budget"). Static scenery is cached in map tiles; only what moves is drawn piece by piece.
 - **UI colors** are the `ui_*` entries in `game/src/art/palette.js`. The `ph_*` entries are placeholder art for the engine test maps and go away with them.
 
 ## Repository layout
