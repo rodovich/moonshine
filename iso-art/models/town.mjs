@@ -237,8 +237,8 @@ function shutterLeaf(w, h, color) {
  * the wall or closed in the reveal, an optional box of geraniums. `sill` (for the wall's stain): the
  * sill's span and height.
  */
-export function townWindow({ color = COLORS.cobalt, z0 = 0.95, z1 = 2.0, w = 0.44, closed = false, flowerBox = false, head = 'arch', trim = '#f4f0e6', sill = true } = {}) {
-  const D = 0.2, tm = trimMat(trim);
+export function townWindow({ color = COLORS.cobalt, z0 = 0.95, z1 = 2.0, w = 0.44, closed = false, flowerBox = false, head = 'arch', trim = '#f4f0e6', sill = true, plain = false } = {}) {
+  const D = plain ? 0.17 : 0.2, tm = trimMat(trim);
   const cut = hole(w, z0, z1, -D, 0.3, head);
   const parts = [intersect(boxAt(-w / 2, -D - 0.01, z0, w / 2, -D + 0.03, z1, glass({ z0, h: z1 - z0 })), hole(w, z0, z1, -1, 1, head))];
   const fm = paintedWood('#ece8dc', { tag: 'wall' });
@@ -246,14 +246,15 @@ export function townWindow({ color = COLORS.cobalt, z0 = 0.95, z1 = 2.0, w = 0.4
   const zs = head === 'arch' ? z1 - w / 2 : z0 + (z1 - z0) * 0.62;
   parts.push(intersect(boxAt(-0.012, gy0, z0, 0.012, gy1, z1, fm), hole(w, z0, z1, -1, 1, head)));
   parts.push(boxAt(-w / 2, gy0, zs - 0.012, w / 2, gy1, zs + 0.012, fm));
-  if (head === 'arch') {
+  if (plain) { /* a plain reveal in the plaster */ } else if (head === 'arch') {
     parts.push(surround(w, z0, z1, 'arch', 0.055, 0.025, tm));
     parts.push(boxAt(-0.042, -0.01, z1 - 0.02, 0.042, 0.048, z1 + 0.09, tm, 0.006)); // keystone
   } else {
     parts.push(surround(w, z0, z1, 'square', 0.05, 0.022, tm));
     parts.push(boxAt(-w / 2 - 0.09, -0.01, z1 + 0.01, w / 2 + 0.09, 0.05, z1 + 0.13, tm, 0.008)); // lintel
   }
-  if (sill) {
+  if (sill && plain) parts.push(boxAt(-w / 2 - 0.04, -D + 0.02, z0 - 0.05, w / 2 + 0.04, 0.06, z0, tm, 0.01));
+  else if (sill) {
     parts.push(boxAt(-w / 2 - 0.08, -D + 0.02, z0 - 0.065, w / 2 + 0.08, 0.1, z0, tm, 0.01));
     for (const s of [-1, 1]) parts.push(boxAt(s * (w / 2 - 0.01) - 0.028, -0.01, z0 - 0.17, s * (w / 2 - 0.01) + 0.028, 0.075, z0 - 0.06, tm, 0.008));
   }
@@ -262,7 +263,7 @@ export function townWindow({ color = COLORS.cobalt, z0 = 0.95, z1 = 2.0, w = 0.4
     for (const s of [-1, 1]) parts.push(intersect(move(shutterLeaf(w / 2 - 0.004, lh, color), s * (w / 4), -0.06, z0 + lh / 2 + 0.005), hole(w, z0, z1, -1, 1, head)));
   } else {
     const lw = w / 2 - 0.01, lh = (head === 'arch' ? z1 - w / 4 : z1) - z0;
-    const t = head === 'arch' ? 0.055 : 0.05;
+    const t = plain ? 0 : head === 'arch' ? 0.055 : 0.05;
     for (const s of [-1, 1]) parts.push(move(shutterLeaf(lw, lh, color), s * (w / 2 + t + lw / 2 + 0.006), 0.03, z0 + lh / 2));
   }
   if (flowerBox) parts.push(move(geraniumBox(w + 0.14), 0, 0.15, z0 + 0.0));
@@ -273,8 +274,8 @@ export function townWindow({ color = COLORS.cobalt, z0 = 0.95, z1 = 2.0, w = 0.4
  * A town door: planked, deep in a stone surround, under a fanlight with iron bars (round head: a
  * keystone and imposts; square head: a hood on corbels), on a step set with three moon-eyes.
  */
-export function townDoor({ color = COLORS.cobalt, w = 0.6, z1 = 2.12, head = 'arch', trim = '#f4f0e6' } = {}) {
-  const D = 0.22, tm = trimMat(trim);
+export function townDoor({ color = COLORS.cobalt, w = 0.6, z1 = 2.12, head = 'arch', trim = '#f4f0e6', plain = false } = {}) {
+  const D = plain ? 0.18 : 0.22, tm = trimMat(trim);
   const cut = hole(w, 0, z1, -D, 0.3, head);
   const c = hex(color);
   const plank = mat((x, y, z, lx, ly, lz) => {
@@ -293,7 +294,7 @@ export function townDoor({ color = COLORS.cobalt, w = 0.6, z1 = 2.12, head = 'ar
   if (head === 'arch') for (let i = 1; i < 6; i++) { const a = (i / 6) * PI; parts.push(capsule([0, -D + 0.04, zs], [Math.cos(a) * w / 2, -D + 0.04, zs + Math.sin(a) * w / 2], 0.009, ir)); }
   else for (const ux of [-w / 6, w / 6]) parts.push(capsule([ux, -D + 0.04, zs], [ux, -D + 0.04, z1], 0.009, ir));
   parts.push(place(torus(0.03, 0.007, iron()), { at: [w * 0.25, -D + 0.09, 1.0], rx: PI / 2 }));
-  if (head === 'arch') {
+  if (plain) { /* the door in a plain reveal */ } else if (head === 'arch') {
     parts.push(surround(w, 0.07, z1, 'arch', 0.08, 0.03, tm));
     parts.push(boxAt(-w / 2 - 0.1, -0.01, zs - 0.07, -w / 2, 0.045, zs, tm, 0.006), boxAt(w / 2, -0.01, zs - 0.07, w / 2 + 0.1, 0.045, zs, tm, 0.006));
     parts.push(boxAt(-0.05, -0.01, z1 - 0.03, 0.05, 0.055, z1 + 0.12, tm, 0.006));
@@ -310,13 +311,13 @@ export function townDoor({ color = COLORS.cobalt, w = 0.6, z1 = 2.12, head = 'ar
 }
 
 /** A shopfront in the town's dress: the wide window and stall board, a painted fascia for the name, stone pilasters. */
-export function townShop({ color = COLORS.cobalt, trim = '#f4f0e6' } = {}) {
+export function townShop({ color = COLORS.cobalt, trim = '#f4f0e6', plain = false } = {}) {
   const f = shopFeature({ color });
   const tm = trimMat(trim);
   const parts = [...f.parts];
   parts.push(boxAt(-0.46, -0.01, 1.98, 0.46, 0.06, 2.2, paintedWood(color, { tag: 'wall' }), 0.01));
   parts.push(boxAt(-0.34, 0.06, 2.05, 0.34, 0.066, 2.13, mat('#efe2c4', { tag: 'wall', spec: 0.1 })));
-  parts.push(boxAt(-0.5, -0.01, 0, -0.44, 0.035, 2.2, tm), boxAt(0.44, -0.01, 0, 0.5, 0.035, 2.2, tm));
+  if (!plain) parts.push(boxAt(-0.5, -0.01, 0, -0.44, 0.035, 2.2, tm), boxAt(0.44, -0.01, 0, 0.5, 0.035, 2.2, tm));
   return { cut: f.cut, parts };
 }
 
@@ -337,14 +338,14 @@ export function townArch({ trim = '#e4d6bc' } = {}) {
 }
 
 /** An upper storey's balcony: a french window, a moulded slab on two consoles, an iron railing, a pot of geraniums. */
-export function townBalcony({ color = COLORS.cobalt, trim = '#f4f0e6', head = 'arch' } = {}) {
+export function townBalcony({ color = COLORS.cobalt, trim = '#f4f0e6', head = 'arch', plain = false } = {}) {
   const z0 = 0.72;
-  const win = townWindow({ color, z0: z0 + 0.02, z1: head === 'arch' ? 2.0 : 1.95, w: 0.5, head, trim, sill: false });
+  const win = townWindow({ color, z0: z0 + 0.02, z1: head === 'arch' ? 2.0 : 1.95, w: 0.5, head, trim, sill: false, plain });
   const tm = trimMat(trim);
   const ir = iron('#2e2e3a', { tag: 'wall' });
   const parts = [...win.parts];
   parts.push(boxAt(-0.47, -0.02, z0 - 0.06, 0.47, 0.4, z0, tm, 0.012), boxAt(-0.45, -0.02, z0 - 0.11, 0.45, 0.37, z0 - 0.06, tm, 0.012));
-  for (const s of [-1, 1]) {
+  for (const s of plain ? [] : [-1, 1]) {
     parts.push(boxAt(s * 0.33 - 0.035, -0.01, z0 - 0.34, s * 0.33 + 0.035, 0.1, z0 - 0.1, tm, 0.01));
     parts.push(boxAt(s * 0.33 - 0.035, -0.01, z0 - 0.22, s * 0.33 + 0.035, 0.24, z0 - 0.1, tm, 0.01));
   }
@@ -361,9 +362,11 @@ export function townBalcony({ color = COLORS.cobalt, trim = '#f4f0e6', head = 'a
 }
 
 /** A walled-up window: a shallow recess in its surround, with its sill. */
-export function townBlind({ z0 = 0.95, z1 = 2.0, w = 0.48, head = 'arch', trim = '#f4f0e6' } = {}) {
+export function townBlind({ z0 = 0.95, z1 = 2.0, w = 0.48, head = 'arch', trim = '#f4f0e6', plain = false } = {}) {
   const tm = trimMat(trim);
-  const parts = [surround(w, z0, z1, head, 0.05, 0.02, tm), boxAt(-w / 2 - 0.07, -0.04, z0 - 0.06, w / 2 + 0.07, 0.08, z0, tm, 0.01)];
+  const parts = [boxAt(-w / 2 - 0.07, -0.04, z0 - 0.06, w / 2 + 0.07, 0.08, z0, tm, 0.01)];
+  if (plain) return { cut: hole(w, z0, z1, -0.05, 0.3, head), parts, sill: { u0: -w / 2 - 0.05, u1: w / 2 + 0.05, z: z0 - 0.06 } };
+  parts.push(surround(w, z0, z1, head, 0.05, 0.02, tm));
   if (head === 'arch') parts.push(boxAt(-0.04, -0.01, z1 - 0.02, 0.04, 0.045, z1 + 0.08, tm, 0.006));
   else parts.push(boxAt(-w / 2 - 0.08, -0.01, z1 + 0.01, w / 2 + 0.08, 0.045, z1 + 0.12, tm, 0.008));
   return { cut: hole(w, z0, z1, -0.05, 0.3, head), parts, sill: { u0: -w / 2 - 0.05, u1: w / 2 + 0.05, z: z0 - 0.06 } };
@@ -391,19 +394,42 @@ export function patchFeature({ u = 0.08, zc = 1.1, r = 0.26, seed = 3, face = 's
 }
 
 /** A small attic vent: a dark opening (an oculus, or square on the second house) in a stone frame, with a few terracotta pipes as a grille. */
-export function ventFeature({ z = 0.42, trim = '#f4f0e6', head = 'arch' } = {}) {
+export function ventFeature({ z = 0.42, trim = '#f4f0e6', head = 'arch', plain = false } = {}) {
   const tm = trimMat(trim), r = 0.11;
   const dark = mat('#2a2430', { tag: 'wall' });
   if (head === 'arch') {
     const cut = place(cylinder(r, -0.15, 0.3, null), { at: [0, 0, z], rx: -PI / 2 });
     const ring = solid(subtract(place(cylinder(r + 0.045, -0.01, 0.025, null), { at: [0, 0, z], rx: -PI / 2 }), place(cylinder(r, -1, 1, null), { at: [0, 0, z], rx: -PI / 2 })), tm);
-    return { cut, parts: [boxAt(-r, -0.16, z - r, r, -0.13, z + r, dark), ring] };
+    return { cut, parts: plain ? [boxAt(-r, -0.16, z - r, r, -0.13, z + r, dark)] : [boxAt(-r, -0.16, z - r, r, -0.13, z + r, dark), ring] };
   }
   const cut = boxAt(-0.15, -0.15, z - 0.08, 0.15, 0.3, z + 0.08, null);
   const tc = terracotta('#b8603a', { tag: 'wall' });
   const parts = [boxAt(-0.15, -0.16, z - 0.08, 0.15, -0.13, z + 0.08, dark), solid(subtract(boxAt(-0.19, -0.01, z - 0.12, 0.19, 0.025, z + 0.12, null), boxAt(-0.15, -1, z - 0.08, 0.15, 1, z + 0.08, null)), tm)];
   for (const ux of [-0.1, 0, 0.1]) parts.push(place(cylinder(0.035, -0.14, 0, tc), { at: [ux, 0, z], rx: -PI / 2 }));
   return { cut, parts };
+}
+
+/** A 40 px course of plain plaster for the walls under the lower houses' roofs (cistern's lowhouse props), run down below a street's edge. */
+export function lowWall(color = '#ece6d8', { window = false } = {}) {
+  const wall = boxAt(-0.5, -0.5, 0, 0.5, 0.5, 1, plaster(color, { axis: 'x' }));
+  if (!window) return wall;
+  // A small shuttered window, so a tall run of these isn't a blank cliff of plaster.
+  const f = townWindow({ color: color === '#ece6d8' ? COLORS.cobalt : COLORS.sage, z0: 0.18, z1: 0.86, w: 0.34, plain: true, trim: '#f2ede2' });
+  return union(subtract(wall, onFace(f.cut, 's'), plaster(color, { axis: 'x', weather: false })), ...f.parts.map((q) => onFace(q, 's')));
+}
+
+/** A niche in the wall: a small round-headed recess painted cobalt inside, a pot of geraniums on its sill. */
+export function nicheFeature({ z0 = 1.25, w = 0.32, hgt = 0.56, trim = '#f2ede2' } = {}) {
+  const z1 = z0 + hgt;
+  const blue = mat((x, y, z) => mix(hex('#2c5aa8'), hex('#4a7cc8'), Math.max(0, Math.min(1, (z - z0) / hgt))), { tag: 'wall', spec: 0.1 });
+  const parts = [solid(intersect(boxAt(-w / 2, -0.15, z0, w / 2, -0.11, z1, blue), hole(w, z0, z1, -1, 1, 'arch')), blue)];
+  parts.push(boxAt(-w / 2 - 0.04, -0.12, z0 - 0.05, w / 2 + 0.04, 0.05, z0, trimMat(trim), 0.01));
+  const tc = terracotta('#b8603a', { tag: 'wall' });
+  parts.push(move(frustum(0.065, 0.08, 0, 0.13, tc, 0.01), 0, -0.04, z0));
+  const lf = leaf(COLORS.leaf, { tag: 'wall' });
+  const R = rng(29);
+  for (let i = 0; i < 8; i++) parts.push(move(sphere(0.04 + R() * 0.015, i % 3 ? lf : mat(COLORS.bloomRed, { tag: 'wall', spec: 0.1 })), (R() - 0.5) * 0.14, -0.04 + (R() - 0.5) * 0.08, z0 + 0.15 + R() * 0.09));
+  return { cut: hole(w, z0, z1, -0.13, 0.3, 'arch'), parts, sill: { u0: -w / 2, u1: w / 2, z: z0 - 0.05 } };
 }
 
 /** The wall's plaster, with a grimy stain running down from under each sill. */
@@ -428,30 +454,35 @@ function townWallMat(color, { face = 's', base = 0, top = 2.4, sills = [] } = {}
  * One column of a town house's wall, h tall, with `kind` on `face` ('s' or 'e'). plaster: a
  * PLASTERS name; v2: its second house (PLASTERS2: square heads, stone dressings). upper: an upper
  * storey (no plinth, windows lower). kinds: plain window window_box window_closed door shop arch
- * balcony pipe blind patch. band: the string course at the top (false for none).
+ * balcony pipe blind patch vent niche door_blue. grand: the dressed house (a string course at every
+ * storey's top, moulded surrounds, keystones, stone on the second house); otherwise plain plaster,
+ * openings in plain reveals with plaster sills. band: the string course (default: grand).
  */
-export function townFacade(face, h, kind = 'plain', { plaster: name = 'white', v2 = false, upper = false, band = true, seed = 3 } = {}) {
+export function townFacade(face, h, kind = 'plain', { plaster: name = 'white', v2 = false, upper = false, grand = true, band = grand, seed = 3 } = {}) {
   const P = v2 ? { ...PLASTERS[name], ...PLASTERS2[name] } : { ...PLASTERS[name], trim: TRIM1[name] };
+  const plain = !grand;
+  if (plain) P.trim = toHex(mix(hex(P.wall), hex('#f8f4ea'), 0.45));
   const head = v2 ? 'square' : 'arch';
   const plinth = upper ? 0 : 0.2;
   const wz0 = upper ? 0.7 : 0.95, wz1 = upper ? 1.85 : 2.0;
   const k = kind;
   let f = null;
-  if (k.startsWith('window')) f = townWindow({ color: P.shutters, z0: wz0, z1: wz1, closed: k === 'window_closed', flowerBox: k === 'window_box', head, trim: P.trim });
-  else if (k === 'door') f = townDoor({ color: P.shutters, head, trim: P.trim, z1: head === 'arch' ? 2.12 : 2.05 });
-  else if (k === 'shop') f = townShop({ color: P.shutters, trim: P.trim });
+  if (k.startsWith('window')) f = townWindow({ color: P.shutters, z0: wz0, z1: wz1, closed: k === 'window_closed', flowerBox: k === 'window_box', head, trim: P.trim, plain });
+  else if (k === 'door' || k === 'door_blue') f = townDoor({ color: k === 'door_blue' ? COLORS.cobalt : P.shutters, head, trim: P.trim, z1: head === 'arch' ? 2.12 : 2.05, plain });
+  else if (k === 'shop') f = townShop({ color: P.shutters, trim: P.trim, plain });
   else if (k === 'arch') f = townArch({ trim: v2 ? P.trim : '#e4d6bc' });
-  else if (k === 'balcony') f = townBalcony({ color: P.shutters, trim: P.trim, head });
+  else if (k === 'balcony') f = townBalcony({ color: P.shutters, trim: P.trim, head, plain });
   else if (k === 'pipe') f = pipeFeature({ h: band ? h - BAND.h : h });
-  else if (k === 'blind') f = townBlind({ z0: wz0, z1: wz1, head, trim: P.trim });
-  else if (k === 'vent') f = ventFeature({ z: h * 0.45, trim: P.trim, head });
+  else if (k === 'blind') f = townBlind({ z0: wz0, z1: wz1, head, trim: P.trim, plain });
+  else if (k === 'vent') f = ventFeature({ z: h * 0.45, trim: P.trim, head, plain });
+  else if (k === 'niche') f = nicheFeature({ z0: upper ? 0.95 : 1.2, trim: P.trim });
   else if (k === 'patch') f = patchFeature({ face, seed, u: face === 's' ? 0.1 : -0.1, zc: Math.min(h - 0.45, upper ? 1.3 : 0.75), r: Math.min(0.26, h * 0.3) });
   const wm = townWallMat(P.wall, { face, base: plinth, top: band ? h - BAND.h : h, sills: f?.sill ? [f.sill] : [] });
   const parts = [boxAt(-0.5, -0.5, plinth, 0.5, 0.5, h, wm)];
   if (plinth) {
     // A plinth a shade warmer than the wall (dressed stone on the second house), standing proud and
     // running round the south-east corner.
-    const pm = v2 ? limestone('#cdb894', { tag: 'wall' }) : plaster('#d6cab2', { axis: face === 's' ? 'x' : 'y' });
+    const pm = v2 && grand ? limestone('#cdb894', { tag: 'wall' }) : plaster('#d6cab2', { axis: face === 's' ? 'x' : 'y' });
     parts.push(boxAt(-0.5, -0.5, 0, 0.5, 0.5, plinth, pm));
     parts.push(colClip(union(boxAt(-0.6, 0.5, 0, 0.525, 0.525, plinth, pm), boxAt(-0.6, 0.5, plinth - 0.025, 0.535, 0.535, plinth, pm)), 's'));
     parts.push(colClip(union(boxAt(0.5, -0.6, 0, 0.525, 0.525, plinth, pm), boxAt(0.5, -0.6, plinth - 0.025, 0.535, 0.535, plinth, pm)), 'e'));
@@ -520,11 +551,11 @@ export const CORNICE_H = { a: 0.25, b: 0.26, c: 0.24 };
 export function quoins(corner = 'se', { z0 = 0, z1 = 2.4, stone = '#dccbaa' } = {}) {
   const m = limestone(stone, { tag: 'wall' });
   const parts = [];
-  const course = 0.2, t = 0.022;
+  const course = 0.4, t = 0.022; // big blocks: small ones read as a zipper at 1x
   for (let i = 0, z = z0; z < z1 - 0.02; i++, z += course) {
-    const zt = Math.min(z1, z + course - 0.025);
+    const zt = Math.min(z1, z + course - 0.03);
     const long = (Math.round(z / course) % 2) === 0;
-    const a = long ? 0.3 : 0.17, b = long ? 0.17 : 0.3; // along the south face, along the east face
+    const a = long ? 0.36 : 0.22, b = long ? 0.22 : 0.36; // along the south face, along the east face
     if (corner === 'se') parts.push(boxAt(0.5 - a, 0.5, z, 0.5 + t, 0.5 + t, zt, m, 0.006), boxAt(0.5, 0.5 - b, z, 0.5 + t, 0.5 + t, zt, m, 0.006));
     if (corner === 'sw') parts.push(boxAt(-0.52, 0.5, z, -0.5 + a, 0.5 + t, zt, m, 0.006));
     if (corner === 'ne') parts.push(boxAt(0.5, -0.52, z, 0.5 + t, -0.5 + b, zt, m, 0.006));
@@ -956,14 +987,37 @@ export function moonEyeStone({ lit = false } = {}) {
  * from the west and turns to leave south.
  */
 export function scrape(kind = 'x') {
-  const pale = hex('#efe6d2'), dark = hex('#9a8a70');
-  // Distance from the nearer track's center line, in the tile's local coordinates.
-  const dist = (x, y) => {
-    if (kind === 'x') return Math.min(Math.abs(y + 0.2), Math.abs(y - 0.2)) + 0.004 * Math.sin(x * 37);
-    if (kind === 'y') return Math.min(Math.abs(x + 0.2), Math.abs(x - 0.2)) + 0.004 * Math.sin(y * 37);
+  // Broken, irregular scuffs a shade paler than the paving, streaked along the drag, with the odd
+  // short dark gouge (crisp white curves read as tram lines). Noise along the track repeats every
+  // tile, so a run of tiles joins up.
+  const scuff = hex('#e6dac0'), gouge = hex('#8a7a62');
+  const along = (x, y) => (kind === 'x' ? x + 0.5 : kind === 'y' ? y + 0.5 : Math.atan2(0.5 - y, x + 0.5) / (Math.PI / 2));
+  const across = (x, y) => {
+    if (kind === 'x') return [y + 0.2, y - 0.2];
+    if (kind === 'y') return [x + 0.2, x - 0.2];
     const r = Math.hypot(x + 0.5, y - 0.5); // arcs about the tile's south-west corner
-    return Math.min(Math.abs(r - 0.3), Math.abs(r - 0.7));
+    return [r - 0.3, r - 0.7];
   };
-  const m = mat((x, y) => (dist(x, y) < 0.022 ? pale : dark), { tag: 'floor', spec: 0.1 });
-  return custom((x, y, z) => Math.max(dist(x, y) - 0.034, Math.abs(x) - 0.5, Math.abs(y) - 0.5, Math.abs(z - 0.002) - 0.002), [-0.5, -0.5, 0, 0.5, 0.5, 0.005], m);
+  const track = (x, y) => {
+    const u = along(x, y);
+    let best = { d: 9, k: 0 };
+    across(x, y).forEach((a, k) => {
+      const wob = (vnoise(u * 3 + k * 5, k, 2, 3) - 0.5) * 0.05; // the line wanders
+      const d = Math.abs(a + wob);
+      if (d < best.d) best = { d, k };
+    });
+    const w = 0.014 + 0.02 * vnoise(u * 6 + best.k * 3, 4 + best.k, 1, 6); // its width varies
+    const on = vnoise(u * 5 + best.k * 7, 9 + best.k, 3, 5) > 0.32; // and it breaks off
+    return { d: best.d, w, on, u, k: best.k };
+  };
+  const m = mat((x, y) => {
+    const t = track(x, y);
+    const g = vnoise(t.u * 4 + t.k * 11, 17, 5, 4) > 0.82 && t.d < t.w * 0.35; // a gouge, here and there
+    if (g) return gouge;
+    return tint(scuff, 0.96 + vnoise(t.u * 40, t.d * 200, 2) * 0.08); // streaked along the drag
+  }, { tag: 'floor', spec: 0.08 });
+  return custom((x, y, z) => {
+    const t = track(x, y);
+    return Math.max(t.on ? t.d - t.w : 0.05, Math.abs(x) - 0.5, Math.abs(y) - 0.5, Math.abs(z - 0.002) - 0.002);
+  }, [-0.5, -0.5, 0, 0.5, 0.5, 0.005], m);
 }

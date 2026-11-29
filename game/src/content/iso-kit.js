@@ -39,14 +39,16 @@ export function floorFrame(kind, x, y) {
   return kind;
 }
 
-const FRONT = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', D: 'door', S: 'shop', A: 'arch', p: 'pipe', l: 'blind', x: 'patch' };
-const UPPER = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', B: 'balcony', p: 'pipe', l: 'blind', x: 'patch' };
+const FRONT = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', D: 'door', E: 'door_blue', S: 'shop', A: 'arch', p: 'pipe', l: 'blind', x: 'patch', n: 'niche' };
+const UPPER = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', B: 'balcony', p: 'pipe', l: 'blind', x: 'patch', n: 'niche' };
 
 // A long facade written as plain windows and wall gets some variety, chosen by position: some
 // shutters closed, a window box, now and then a balcony upstairs; a drainpipe, a walled-up arch or a
 // patch of fallen plaster on plain wall. (house()'s `vary: false` keeps a facade exactly as written.)
-function vary(ch, x, y, storey) {
+function vary(ch, x, y, storey, grand = true) {
   const h = hash(x, y, 41 + storey);
+  // A plain house keeps its wall mostly empty: some shutters closed, a window box, a rare patch of fallen plaster.
+  if (!grand) return ch === 'w' ? (h < 0.14 ? 'c' : h < 0.24 ? 'b' : 'w') : ch === '#' ? (h < 0.05 ? 'x' : '#') : ch;
   if (ch === 'w') return h < 0.18 ? 'c' : h < 0.32 ? 'b' : storey > 0 && h < 0.4 ? 'B' : 'w';
   if (ch === '#') return h < 0.06 ? 'p' : h < 0.14 ? 'l' : h < 0.21 ? 'x' : '#';
   return ch;
@@ -107,8 +109,8 @@ export function isoScene() {
   }
 
   function buildHouse(x0, y0, w, d, { z = 0, front = '#'.repeat(w), upper = null, storeys = null, side = null, plaster = 'white', roof = 'flat', roofProps = true, vary: varied = true,
-    massing = !front.includes('_'), units = null, raise = null, second = null, roofs = null, dressing = true } = {}) {
-    // (A front with '_' has a landmark set into it, a public building: it stays one house by default.)
+    massing = !front.includes('_'), grand = front.includes('_'), units = null, raise = null, second = null, roofs = null, dressing = true } = {}) {
+    // (A front with '_' has a landmark set into it, a public building: one grand house by default.)
     const ups = upper == null ? [] : Array.isArray(upper) ? [...upper] : [upper];
     const n = storeys ?? 1 + ups.length;
     while (ups.length < n - 1) ups.push('#'.repeat(w));
@@ -126,7 +128,7 @@ export function isoScene() {
       u.rise = raise != null ? (Array.isArray(raise) ? raise[i] ?? 0 : raise) : !massing || roof !== 'flat' ? 0 : widths.length > 1 ? (r < 0.28 ? 40 : n >= 2 && r < 0.42 && w >= 6 ? STOREY : 0) : r < 0.2 ? 40 : 0;
       if (raise == null && u.rise && !mayRise(x0, u.xs, u.xe, y0, d, z, z + n * STOREY + u.rise)) u.rise = 0;
       u.H = n * STOREY + u.rise;
-      u.pn = plaster + (u.v2 ? '2' : '');
+      u.pn = plaster + (grand ? 'g' : '') + (u.v2 ? '2' : '');
       return u;
     });
     // A hipped roof stands ~1 m over the walls and its eave overhangs: only where no walkable tile
@@ -142,7 +144,7 @@ export function isoScene() {
       const h = hash(u.xs, y0, 63);
       u.roof = roofs?.[i] ?? (roof !== 'flat' ? roof
         : massing && widths.length > 1 && h < 0.2 && u.rise === 0 && u.w <= 6 && d <= 6 && (!prev || prev.H <= u.H) && hipOk(u) ? 'hip' : 'flat');
-      u.cornice = u.roof !== 'flat' || !dressing ? null : [null, 'a', 'b', 'c', 'a'][Math.floor(hash(u.xs, y0, 65) * 5)];
+      u.cornice = u.roof !== 'flat' || !dressing || !grand ? null : [null, 'a', 'b', 'c', 'a'][Math.floor(hash(u.xs, y0, 65) * 5)];
     });
     const unitAt = (x) => U.find((u) => x >= u.xs && x <= u.xe);
     // A unit's storeys as [kind, height] from its foot: 'w' ground, 'u' upper (i: which), 'c' an attic course.
@@ -154,11 +156,50 @@ export function isoScene() {
       return s;
     };
     const upAt = (i) => ups[Math.min(i, ups.length) - 1] ?? '#'.repeat(w);
+    const vy = (c, x, y, i) => (varied ? vary(c ?? '#', x, y, i, grand) : c ?? '#');
+    // A plain house's one or two features, chosen by position: a blue door, a balcony, a window
+    // box, a vine, a lamp, a niche. ov: letters replacing the facade's at 'x,storey'; extra: dressings.
+    const ov = new Map(), extra = [];
+    if (!grand && dressing) U.forEach((u) => {
+      const prev = U[u.i - 1];
+      const at = (s) => Array.from({ length: u.w }, (_, k) => u.xs + k).filter((x) => !(s === 0 && x === u.xs && prev));
+      const g = (x) => vy(front[x - x0], x, yf, 0);
+      const byDoor = (x) => 'DS'.includes(front[x - x0 - 1] ?? '') || 'DS'.includes(front[x - x0 + 1] ?? '');
+      const pick = (list, salt) => list[Math.floor(hash(u.xs, y0, salt) * list.length)];
+      // Each feature claims its tiles (x,storey); one that finds its tile taken is skipped.
+      const put = (keys, v) => { if (keys.some((k2) => ov.has(k2))) return false; keys.forEach((k2) => ov.set(k2, v)); return true; };
+      const cands = [];
+      const doors = at(0).filter((x) => front[x - x0] === 'D');
+      if (doors.length && plaster !== 'white') cands.push(() => put([`${pick(doors, 80)},0`], 'E'));
+      const balc = [];
+      for (let i = 1; i < n; i++) for (const x of at(i)) if (vy(upAt(i)[x - x0], x, yf, i) === 'w') balc.push([x, i]);
+      if (balc.length) cands.push(() => { const [x, i] = pick(balc, 81); return put([`${x},${i}`], 'B'); });
+      const wins = at(0).filter((x) => g(x) === 'w');
+      if (wins.length) cands.push(() => put([`${pick(wins, 82)},0`], 'b'));
+      const bare = at(0).filter((x) => g(x) === '#');
+      const nearDoor = bare.filter(byDoor);
+      if (bare.length) {
+        cands.push(() => {
+          const x = pick(nearDoor.length ? nearDoor : bare, 83);
+          if (!put(n > 1 ? [`${x},0`, `${x},1`] : [`${x},0`], null)) return false;
+          extra.push(['vine_root', x, z, z + STOREY]);
+          if (n > 1) extra.push(['vine_up', x, z + STOREY, z + 2 * STOREY]);
+          return true;
+        });
+      }
+      if (nearDoor.length) cands.push(() => { const x = pick(nearDoor, 84); if (!put([`${x},0`], null)) return false; extra.push(['wall_lamp', x, z, z + STOREY]); return true; });
+      const niches = [];
+      for (let i = 0; i < n; i++) for (const x of at(i)) if ((i ? vy(upAt(i)[x - x0], x, yf, i) : g(x)) === '#') niches.push([x, i]);
+      if (niches.length) cands.push(() => { const [x, i] = pick(niches, 85); return put([`${x},${i}`], 'n'); });
+      let want = Math.min(cands.length, 1 + (hash(u.xs, y0, 86) < 0.45 ? 1 : 0));
+      const order = cands.map((c, k) => [hash(u.xs + k, y0, 87), c]).sort((a, b) => a[0] - b[0]);
+      for (const [, c] of order) if (want > 0 && c()) want--;
+    });
     for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) {
       const u = unitAt(x);
       const south = [];
       if (y === yf) {
-        const ch = (c, i) => (varied ? vary(c, x, y, i) : c);
+        const ch = (c, i) => ov.get(`${x},${i}`) ?? vy(c, x, y, i);
         for (const [k, , i] of segs(u)) {
           if (k === 'w') south.push([`w_${u.pn}_s_${FRONT[ch(front[x - x0], 0)] ?? 'plain'}`, STOREY]);
           else if (k === 'u') south.push([`u_${u.pn}_s_${UPPER[ch(upAt(i)[x - x0], i)] ?? 'plain'}`, STOREY]);
@@ -197,10 +238,10 @@ export function isoScene() {
         const foot = (j) => z + ss.slice(0, j).reduce((a, s) => a + s[1], 0);
         const qk = (s) => (s[0] === 'w' ? 'g' : s[0] === 'u' ? 'u' : 'c');
         const tall = (other) => !other || other.H < u.H;
-        const coined = u.v2 || hash(u.xs, y0, 68) < 0.35;
+        const coined = grand && (u.v2 || hash(u.xs, y0, 68) < 0.5);
         const pipeOk = [u.xs - 1, u.xs].every((x) => {
-          const ch = (c, i) => (varied ? vary(c ?? '#', x, yf, i) : c ?? '#');
-          return ch(front[x - x0], 0) === '#' && !ups.some((s, i) => 'B_'.includes(ch(s[x - x0], i + 1)));
+          const ch = (c, i) => vy(c, x, yf, i);
+          return grand && ch(front[x - x0], 0) === '#' && !ups.some((s, i) => 'B_'.includes(ch(s[x - x0], i + 1)));
         });
         if (u.cornice) {
           for (let x = u.xs; x <= u.xe; x++) dress(`cornice_${u.pn}_${u.cornice}_s`, x, yf, z + u.H - CORNICE_PX, L_CORNICE, 's', z + u.H);
@@ -222,9 +263,9 @@ export function isoScene() {
             dress(f, u.xs, yf, fz, L_PIPE, 's', tz);
           }
         });
-        // A vine or a lamp on plain wall beside a door now and then.
-        for (let x = u.xs; x <= u.xe; x++) {
-          const c = varied ? vary(front[x - x0] ?? '#', x, yf, 0) : front[x - x0];
+        // A vine or a lamp on plain wall beside a door now and then (a plain house's come with its features).
+        for (let x = u.xs; grand && x <= u.xe; x++) {
+          const c = vy(front[x - x0], x, yf, 0);
           if (c !== '#' || x === u.xs && prev) continue;
           const byDoor = ['D', 'S'].includes(front[x - x0 - 1]) || ['D', 'S'].includes(front[x - x0 + 1]);
           const h = hash(x, yf, 69);
@@ -234,6 +275,7 @@ export function isoScene() {
           } else if (byDoor && h < 0.5) dress('wall_lamp', x, yf, z, L_QUOIN, 's', z + STOREY);
         }
       });
+      for (const [f, x, fz, tz] of extra) dress(f, x, yf, fz, L_QUOIN, 's', tz);
     }
     // ---- Roofs: a terracotta hipped roof over a house, or a flat roof with its parapets and things.
     if (roof === 'hip' && U.every((u) => u.roof === 'hip')) { S.hipRoof(x0, y0, w, d, z + n * STOREY); return; }
@@ -363,8 +405,24 @@ export function isoScene() {
     bench(x, y, z = 0) { add(T, 'bench', x, y, z, 2, 1); },
     /** A pot: pot(x, y, kind?, z?) — kind 'pot_geranium' (default) or 'pot_bay'. */
     pot(x, y, kind = 'pot_geranium', z = 0) { if (typeof kind === 'number') [kind, z] = [typeof z === 'string' ? z : 'pot_geranium', kind]; add(T, kind, x, y, z); },
-    /** The roofs of the houses below a street's edge (cistern's lowhouse props), from x0 for w tiles. */
-    lowRoofs(x0, y0, w, { z = -80, skip = [] } = {}) {
+    /**
+     * The roofs of the houses below a street's edge (cistern's lowhouse props), from x0 for w tiles,
+     * their eaves at z. down: how far (px) their walls run on below the props' own (60 px), in plain
+     * plaster courses (town:low_<plaster>), so a band doesn't float over the sky. Off by default: the
+     * walls draw after the floors, so use it only where nothing walkable lies in front of the band.
+     */
+    lowRoofs(x0, y0, w, { z = -80, skip = [], down = 0 } = {}) {
+      const LOW = { lowhouse_terra_2x2: 'ochre', lowhouse_flat_3x2: 'rose', lowhouse_flat_1x2: 'ochre', lowhouse_gable_2x2: 'ochre', lowhouse_flat_2x2_dome: 'rose', lowhouse_flat_3x2_stack: 'ochre' };
+      const courses = Math.max(0, Math.ceil(down / 40));
+      const walls = (k, x, kw, last) => {
+        if (!courses) return;
+        const c = LOW[k] ?? 'white', base = z - 60 - courses * 40;
+        const run = (f) => Array.from({ length: courses }, () => [f, 40]);
+        // A small window now and then in the course under the house (its own storey below the street).
+        const front = (xx) => Array.from({ length: courses }, (_, j) => [j === courses - 2 && hash(xx, y0, 52) < 0.45 ? `low_${c}_s_win` : `low_${c}_s`, 40]);
+        for (let i = 0; i < kw; i++) S.column(x + i, y0 + 1, base, front(x + i), i === kw - 1 && last ? run(`low_${c}_e`) : [], null);
+        if (last) S.column(x + kw - 1, y0, base, [], run(`low_${c}_e`), null);
+      };
       // Picked by position (not in a fixed cycle), so neighboring maps' bands don't repeat each other.
       const all = ['lowhouse_terra_3x2', 'lowhouse_flat_2x2', 'lowhouse_gable_3x2', 'lowhouse_flat_2x2_washing', 'lowhouse_flat_3x2', 'lowhouse_terra_2x2',
         'lowhouse_flat_2x2_dome', 'lowhouse_gable_2x2', 'lowhouse_flat_3x2_stack', 'lowhouse_flat_2x2'];
@@ -379,6 +437,8 @@ export function isoScene() {
         while (kw > 1 && (skip.some((s) => s >= x && s < x + kw) || x + kw > x0 + w)) kw--;
         const k = kw === (k0.includes('3x2') ? 3 : 2) ? k0 : narrower[kw][i % narrower[kw].length];
         add('cistern', k, x, y0, z - 60, kw, 2, 1);
+        // East faces only where the band breaks (past them, the next house hides them).
+        walls(k, x, kw, x + kw >= x0 + w || skip.includes(x + kw));
         x += kw;
       }
     },

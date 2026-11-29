@@ -13,7 +13,7 @@
 
 import { NEAR } from '../lib/sdf.mjs';
 import { mat, hex, mix } from '../lib/render.mjs';
-import { hash3, vnoise, fbm, rng } from '../lib/noise.mjs';
+import { hash3, vnoise, fbm, rng, voronoi } from '../lib/noise.mjs';
 import { GOAT_LAYOUT as GL } from '../../game/src/content/act2/goat_path-iso.js';
 
 export const DOMAIN = { XA: -16, XB: 40, YA: -22, YB: 56 };
@@ -130,7 +130,19 @@ function design() {
 // ---- The fine height field ----------------------------------------------------------------
 
 // Zones (per fine cell): what the ground is.
-export const Z = { ROCK: 0, PATH: 1, STEP: 2, YARD: 3, LEDGE: 4, QUAY: 5 };
+export const Z = { ROCK: 0, PATH: 1, STEP: 2, YARD: 3, LEDGE: 4, QUAY: 5, MARGIN: 6, SPILL: 7 };
+
+// The cross-stones on level legs (0–1 across a bar): on about one tile in three, a stone laid
+// across the way at a quarter or three quarters of the tile (never under the tile's middle).
+function barDir(tx, ty) { return isWalk(tx - 1, ty) || isWalk(tx + 1, ty) ? 'x' : 'y'; }
+function barAt(x, y, tx, ty) {
+  if (hash3(tx, ty, 71) > 0.13) return 0;
+  const u0 = hash3(tx, ty, 73) < 0.5 ? 0.22 + 0.08 * hash3(tx, ty, 75) : 0.7 + 0.08 * hash3(tx, ty, 75);
+  const along = barDir(tx, ty) === 'x' ? x - tx : y - ty, across = barDir(tx, ty) === 'x' ? y : x;
+  const w = 0.035 + 0.012 * Math.sin(across * 9 + tx);
+  const off = along - u0 - 0.02 * Math.sin(across * 5.3 + ty);
+  return sstep(w + 0.012, w - 0.008, Math.abs(off)) * sstep(0.1, 0.25, fbm(across * 2.2, tx * 3 + ty, 77, 2) + 0.15);
+}
 
 // A flight's surface across one step tile: four risers, wobbling a little along the step.
 function stepSurface(x, y, tx, ty) {
@@ -145,13 +157,16 @@ function stepSurface(x, y, tx, ty) {
 
 // The rock surface from the design: smooth, then cut into irregular ledges (strata) whose
 // height, phase and riser width wander, so cliffs run across the tile grid, not along it.
-function shapeRock(r, x, y) {
+// The ledges are strong where the ground is steep and fade out on gentle slopes (which would
+// otherwise read as contour lines), patchily, with their spacing changing from place to place.
+function shapeRock(r, x, y, slope = 2) {
   if (r < -1.5) return r;
-  const S = 1.2 + 1.2 * fbm(x * 0.21 + 5.3, y * 0.21, 1, 2);
+  const S = 0.9 + 1.8 * fbm(x * 0.21 + 5.3, y * 0.21, 1, 2);
   const ph = 2.4 * fbm(x * 0.27, y * 0.27 + 9.1, 2, 3);
   const k = 0.22 + 0.3 * fbm(x * 0.45 + 3.7, y * 0.45, 3, 2);
   const u = (r + ph) / S, i = Math.floor(u), f = u - i;
-  let g = (i + sstep(1 - k, 1, f)) * S - ph;
+  const amt = clamp(0.5 + 0.5 * sstep(0.5, 1.4, slope) + 0.9 * (fbm(x * 0.3 + 11, y * 0.3, 6, 2) - 0.5), 0.2, 1);
+  let g = lerp(r, (i + sstep(1 - k, 1, f)) * S - ph, amt);
   // Low swells on the ledges, and the ledges' tops tipping a little outward.
   g += 0.09 * (fbm(x * 1.7, y * 1.7, 4, 3) - 0.5) * 2;
   return g;
@@ -170,28 +185,74 @@ export function terrain() {
   }
   // Blur the design a quarter tile (bilinear creases on the half-tile grid would show in the ledges).
   blur(RK, NX, NY, 4); blur(RK, NX, NY, 4);
+  // The trodden way: the walkable tiles' footprint blurred a third of a tile (W: 1 deep in the
+  // path, ½ on its tile edges, rounding its corners), and the path's height carried out past its
+  // edges (PH). The path is drawn where W, wobbled and widened or narrowed by noise (MK), passes
+  // ½: so its edges wander within its tiles and out over rock that stands at about its height.
+  const WK = new Float32Array(NX * NY), WZ = new Float32Array(NX * NY);
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const k = j * NX + i, x = XA + (i + 0.5) / N, y = YA + (j + 0.5) / N, tx = Math.floor(x), ty = Math.floor(y);
+    let z = null;
+    if (isQuay(tx, ty)) z = 0;
+    else if (isWalk(tx, ty)) z = isStep(tx, ty) ? stepSurface(x, y, tx, ty) : topOf(tx, ty);
+    else if (isYard(tx, ty)) z = 13;
+    if (z != null) { WK[k] = 1; WZ[k] = z; }
+  }
+  const W = Float32Array.from(WK), PH = Float32Array.from(WZ);
+  blur(W, NX, NY, 5); blur(W, NX, NY, 5); blur(PH, NX, NY, 5); blur(PH, NX, NY, 5);
+  for (let k = 0; k < NX * NY; k++) PH[k] = W[k] > 0.02 ? PH[k] / W[k] : -99;
+  const W2 = Float32Array.from(W); blur(W2, NX, NY, 6);
+  const MK = new Float32Array(NX * NY);
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const k = j * NX + i, x = XA + (i + 0.5) / N, y = YA + (j + 0.5) / N;
+    // Always a ragged margin where the way meets rock, from a hair to a third of a tile deep.
+    const wv = 0.04 + 0.46 * clamp(0.55 * vnoise(x * 3.3, y * 3.3, 50) + 0.45 * fbm(x * 0.9, y * 0.9, 51, 2) - 0.1, 0, 1);
+    MK[k] = W[k] < 0.5 ? W[k] + 0.32 * (vnoise(x * 2.6, y * 2.6, 52) - 0.5) * 2 + 0.1 : W[k] - wv + 0.06;
+  }
+  const rkSlope = (k) => {
+    const i = k % NX, j = (k / NX) | 0;
+    if (i < 1 || j < 1 || i >= NX - 1 || j >= NY - 1) return 2;
+    return Math.hypot(RK[k + 1] - RK[k - 1], RK[k + NX] - RK[k - NX]) * N / 2;
+  };
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
     const k = j * NX + i, x = XA + (i + 0.5) / N, y = YA + (j + 0.5) / N;
     const tx = Math.floor(x), ty = Math.floor(y);
-    let g = shapeRock(RK[k], x, y), zone = Z.ROCK;
-    if (!isWalk(tx, ty) && !isQuay(tx, ty) && !isYard(tx, ty) && !isView(tx, ty)) g = Math.min(g, cap(x, y));
+    let g = shapeRock(RK[k], x, y, rkSlope(k)), zone = Z.ROCK;
+    if (!isWalk(tx, ty) && !isQuay(tx, ty) && !isYard(tx, ty) && !isView(tx, ty)) {
+      // The path spills over rock at about its own height (it swings wide round corners).
+      if (MK[k] > 0.5 && W[k] > 0.05 && Math.abs(g - PH[k]) < 0.4) { g = PH[k]; zone = Z.SPILL; }
+      g = Math.min(g, cap(x, y));
+    }
     if (isQuay(tx, ty)) { g = 0; zone = Z.QUAY; }
-    else if (isWalk(tx, ty)) {
-      const p = isStep(tx, ty) ? stepSurface(x, y, tx, ty) : topOf(tx, ty);
-      zone = isStep(tx, ty) ? Z.STEP : Z.PATH;
+    else if (isWalk(tx, ty) || (isYard(tx, ty) && tx >= 6)) {
+      // (Mott's yard beside the shack gets the same worn, broken edges as the path.)
+      const yard = !isWalk(tx, ty);
+      const p = yard ? 13 : isStep(tx, ty) ? stepSurface(x, y, tx, ty) : topOf(tx, ty);
+      zone = yard ? (MK[k] < 0.5 ? Z.MARGIN : Z.YARD) : isStep(tx, ty) ? Z.STEP : MK[k] < 0.5 ? Z.MARGIN : Z.PATH;
       g = p;
+      // A cross-stone (a water bar, a tread) now and then on a level leg, clear of the middle.
+      if (!yard && !isStep(tx, ty)) {
+        const bar = barAt(x, y, tx, ty);
+        if (bar > 0) g += 0.035 * bar;
+      }
       // The margins: rock behind steps in over the edge a little; the edge over a drop crumbles.
       const lx = x - tx, ly = y - ty;
       for (const [d, nx, ny] of [[ly, tx, ty - 1], [1 - ly, tx, ty + 1], [lx, tx - 1, ty], [1 - lx, tx + 1, ty]]) {
         if (isWalk(nx, ny) || isQuay(nx, ny) || isYard(nx, ny)) continue;
         const along = nx === tx ? x : y;
-        const rock = Math.min(shapeRock(RK[k], x, y), cap(x, y));
+        // The rock across that edge, a little way out (here, inside the path, the design is the path's).
+        const ox = (nx - tx) * (d + 0.3), oy = (ny - ty) * (d + 0.3);
+        const kk = clamp(j + Math.round(oy * N), 0, NY - 1) * NX + clamp(i + Math.round(ox * N), 0, NX - 1);
+        const rock = Math.min(shapeRock(RK[kk], x + ox, y + oy, rkSlope(kk)), cap(x + ox, y + oy));
         if (rock > p + 0.05) {
           const m = 0.03 + 0.12 * fbm(along * 3.1, nx * 7 + ny * 13, 5, 2);
-          if (d < m) { g = Math.max(g, rock); zone = Z.ROCK; }
+          if (d < m) { g = Math.max(g, Math.min(rock, cap(x, y))); zone = Z.ROCK; }
         } else if (rock < p - 0.05 && !isStep(tx, ty)) {
+          // Over a drop the lip breaks back into the tile where the trodden way narrows.
           const m = 0.02 + 0.07 * fbm(along * 3.7, nx * 5 + ny * 11, 6, 2);
           if (d < m) g = Math.min(g, lerp(p, rock, sstep(m, 0, d) * 0.5));
+          const br = sstep(0.64, 0.36, MK[k]) * sstep(0.36, 0.03, d);
+          if (br > 0) g = Math.min(g, lerp(p, Math.max(rock, p - 1.4), br * 0.9));
         }
       }
     } else if (isYard(tx, ty)) { g = 13 + 0.02 * (fbm(x * 3, y * 3, 7, 2) - 0.5); zone = Z.YARD; }
@@ -208,7 +269,7 @@ export function terrain() {
   const G0 = Float32Array.from(G);
   blur(G, NX, NY, 1);
   for (let k = 0; k < NX * NY; k++) {
-    if (ZN[k] === Z.PATH || ZN[k] === Z.QUAY || ZN[k] === Z.YARD || ZN[k] === Z.LEDGE) {
+    if (ZN[k] === Z.PATH || ZN[k] === Z.MARGIN || ZN[k] === Z.QUAY || ZN[k] === Z.YARD || ZN[k] === Z.LEDGE) {
       // exact unless a neighbor differs
       const i = k % NX, j = (k / NX) | 0;
       let same = true;
@@ -220,13 +281,17 @@ export function terrain() {
     }
   }
   // Slope, and its local maximum over a quarter tile (the march's safe step near cliffs).
-  const SL = new Float32Array(NX * NY);
+  const SL = new Float32Array(NX * NY), GX = new Float32Array(NX * NY), GY = new Float32Array(NX * NY);
   for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) {
     const k = j * NX + i;
-    SL[k] = Math.hypot(G[k + 1] - G[k - 1], G[k + NX] - G[k - NX]) * N / 2;
+    GX[k] = (G[k + 1] - G[k - 1]) * N / 2; GY[k] = (G[k + NX] - G[k - NX]) * N / 2;
+    SL[k] = Math.hypot(GX[k], GY[k]);
   }
   const LL = maxFilter(SL, NX, NY, 4);
-  T = { G, ZN, SL, LL, RK, t: Date.now() - t0 };
+  // Where rock stands over the path close by (the bank on its inner side): damp, roots.
+  const HI = maxFilter(G, NX, NY, 6), BANK = new Float32Array(NX * NY);
+  for (let k = 0; k < NX * NY; k++) BANK[k] = ZN[k] === Z.PATH || ZN[k] === Z.SPILL || ZN[k] === Z.MARGIN ? clamp((HI[k] - G[k] - 0.25) / 0.6, 0, 1) : 0;
+  T = { G, ZN, SL, GX, GY, LL, RK, MK, W, W2, PH, BANK, t: Date.now() - t0 };
   T.objects = scatter(T);
   buildBounds(T);
   T.t = Date.now() - t0;
@@ -310,6 +375,20 @@ function scatter(T) {
   for (let y = YA + 0.5; y < YB - 0.5; y += SP) for (let x = XA + 0.5; x < XB - 0.5; x += SP) {
     const px = x + (R() - 0.5) * SP, py = y + (R() - 0.5) * SP;
     const k = cellOf(px, py);
+    if (T.ZN[k] === Z.MARGIN || (T.ZN[k] === Z.PATH && T.MK[k] < 0.62)) {
+      // Tufts, a little thyme and loose stones on the trodden way's margins, clear of the middle.
+      const tx = Math.floor(px), ty = Math.floor(py);
+      if (Math.max(Math.abs(px - tx - 0.5), Math.abs(py - ty - 0.5)) < 0.3) continue;
+      if (ty === GL.JUGS[1] && tx >= GL.JUGS[0] && tx < GL.JUGS[0] + GL.JUGS[2]) continue; // under Mott's jugs
+      const u = R();
+      if (u > 0.55) continue;
+      const g = sampleG(T.G, px, py);
+      const kind = u < 0.28 ? 'grass' : u < 0.42 ? 'stone' : 'thyme';
+      const r = kind === 'grass' ? 0.05 + R() * 0.04 : kind === 'stone' ? 0.035 + R() * 0.04 : 0.06 + R() * 0.05;
+      const h = kind === 'stone' ? r * 0.6 : kind === 'grass' ? r * 1.1 : r * 0.45;
+      if (fits(px, py, r, g + h * 1.4)) out.push({ kind, x: px, y: py, g: g - 0.01, r, h, a: R() * PI, e: 0.75 + R() * 0.5, seed: (R() * 1e6) | 0 });
+      continue;
+    }
     if (T.ZN[k] !== Z.ROCK) continue;
     const g = sampleG(T.G, px, py);
     if (g < SEA + 0.15) continue;
@@ -322,7 +401,7 @@ function scatter(T) {
     const coast = g < 1.2;
     let dens = 0.06 + 0.75 * sstep(0.42, 0.68, clump) + 0.25 * sstep(0.2, 1.2, hol);
     if (sl > 0.8) dens *= 0.35;
-    if (onPath) dens *= 0.35;
+    if (onPath) dens *= 0.9; // scrub crowds the path's edges
     const u = R();
     if (u > dens) {
       // Bare rock: now and then a boulder or a stone, more at the feet of cliffs (scree).
@@ -400,8 +479,8 @@ function buildBounds(T) {
 const CX = CAVEX + 0.52, CY = CAVEY + 1.0;
 function tunnel(x, y, z) {
   const q = clamp((CY + 0.05 - y) / 1.0, 0, 1);
-  const hw = 0.36 * (1 - 0.45 * q) + (vnoise(y * 7, z * 7, 41) - 0.5) * 0.06;
-  const hz = 1.25 * (1 - 0.4 * q), zs = hz - hw, xc = x - CX + 0.04 * Math.sin(y * 4);
+  const hw = 0.44 * (1 - 0.45 * q) + (vnoise(y * 7, z * 7, 41) - 0.5) * 0.06;
+  const hz = 1.5 * (1 - 0.4 * q), zs = hz - hw, xc = x - CX + 0.04 * Math.sin(y * 4);
   const zz = z - SEA;
   const d2 = zz < zs ? Math.abs(xc) - hw : Math.hypot(xc, zz - zs) - hw;
   return Math.max(d2, CY - 1.05 - y);
@@ -409,6 +488,23 @@ function tunnel(x, y, z) {
 const nearCave = (x, y, z) => x > CX - 0.8 && x < CX + 0.8 && y > CY - 1.3 && y < CY + 0.4 && z < SEA + 1.4;
 
 // ---- The distance function -----------------------------------------------------------------
+
+// The retaining wall under a path's edge: on the steep ground just outside the path, from its
+// level down about 50 px. Returns { f (0–1, how much wall), course, stone, joint, bulge } or null.
+// Courses of rough laid stone ~4–5 px tall, stones a fifth to a third of a tile long, staggered.
+function wallAt(T, k, x, y, z, nx = 0, ny = 1) {
+  const W = T.W[k], ph = T.PH[k];
+  if (W < 0.1 || ph < -50 || T.ZN[k] === Z.STEP || T.SL[k] < 1.2) return null;
+  const dz = ph - z;
+  if (dz < -0.02 || dz > 1.45) return null;
+  const f = sstep(0.1, 0.22, W) * sstep(1.45, 1.1, dz) * sstep(1.2, 2.2, T.SL[k]);
+  if (f <= 0) return null;
+  const cz = dz / 0.115, ci = Math.floor(cz), fz = cz - ci;
+  const along = (Math.abs(nx) > Math.abs(ny) ? y : x) * 4.2 + hash3(ci, 3, 17) * 3 + 0.35 * vnoise(x * 3, y * 3, ci);
+  const si = Math.floor(along), fa = along - si;
+  const joint = fz < 0.14 || fa < 0.09;
+  return { f, course: ci, stone: si, joint, bulge: Math.sin(PI * fz) * Math.sin(PI * fa) };
+}
 
 function crag(x, y, z) {
   // Blocky, bedded limestone: broad lumps, horizontal beds that stand out and cut back,
@@ -477,9 +573,17 @@ export function hillside({ tide = 0, glint = false } = {}) {
     let d = (z - g) / Math.sqrt(1 + ll * ll);
     if (d > 0.25) return 0.25;
     if (d > -0.3) {
-      const w = sstep(0.7, 2.6, T.SL[k]);
+      let w = sstep(0.7, 2.6, T.SL[k]);
+      const wl = wallAt(T, k, x, y, z, T.GX[k], T.GY[k]);
+      if (wl) {
+        // A dry-stone retaining wall under the path's edge: flatter than the crags, each stone
+        // bulging a little in its course.
+        w *= 1 - 0.75 * wl.f;
+        d -= wl.f * 0.016 * wl.bulge;
+      }
       if (w > 0) d -= w * crag(x, y, z) * 0.9;
       else if (T.ZN[k] === Z.ROCK) d -= 0.012 * (vnoise(x * 9, y * 9, 5) - 0.5);
+      else if (T.ZN[k] === Z.MARGIN) d -= 0.03 * (vnoise(x * 7, y * 7, 5) - 0.35); // rough rock at the way's edge
     }
     return d;
   };
@@ -540,7 +644,9 @@ export function hillside({ tide = 0, glint = false } = {}) {
 // ---- Materials ------------------------------------------------------------------------------
 
 const C = (h) => hex(h);
-const earth = [C('#8a563c'), C('#96603f'), C('#7c4c36')];
+// The path's earth: dusty pale ochre and limestone grit, a step darker than the rock (a
+// saturated terra rossa read as a carpet, art direction).
+const earth = [C('#b3a07f'), C('#a99574'), C('#9c896a')];
 
 function groundMaterial(T) {
   return M((x, y, z, lx, ly, lz, nx, ny, nz) => {
@@ -563,43 +669,52 @@ function groundMaterial(T) {
       return mix(c, C('#4a5448'), sstep(-0.4, -0.85, z) * 0.6);
     }
     const riser = zone === Z.STEP && nz <= 0.6 && ny > 0.55;
-    if ((zone === Z.PATH && nz > 0.55) || (zone === Z.STEP && (nz > 0.6 || riser))) {
+    const stepEdge = zone === Z.STEP && T.MK[k] < 0.45; // the flight's ragged sides: rough rock
+    if ((zone === Z.PATH && nz > 0.55) || (zone === Z.STEP && !stepEdge && (nz > 0.6 || riser))) {
       const tx = Math.floor(x), ty = Math.floor(y);
       if (zone === Z.STEP && nz > 0.6) {
-        // A worn limestone tread, two or three stones to a step, earth in the joints.
+        // A rough tread cut in the rock: pale, worn in the middle, a few stones to a step.
         const si = Math.floor((y - ty) * 4 + 0.5), sx = x * 1.3 + hash3(si, ty, 9) * 3;
         const joint = Math.abs(sx - Math.round(sx)) < 0.035;
-        let c = mix(C('#cdc4b1'), C('#c0b6a2'), hash3(Math.floor(sx), si + ty * 4, 5));
-        c = mix(c, C('#d8d0bf'), 0.3 * n1);
+        let c = mix(C('#d2c9b6'), C('#c2b8a3'), hash3(Math.floor(sx), si + ty * 4, 5));
+        c = mix(c, C('#dcd4c3'), 0.3 * n1 + 0.2 * sstep(0.85, 1, T.W2[k]));
         if (joint) c = mix(c, earth[2], 0.6);
         if (n2 > 0.88) c = mix(c, C('#a8a888'), 0.3);
         return c;
       }
       if (riser) {
-        // The stones' fronts, earth showing in the lowest few px under each.
+        // The cut faces: in shade, dark rock, with grit lodged at their feet.
         const f = ((z * 4) % 1 + 1) % 1;
-        const c = mix(C('#b6ac98'), C('#a49a86'), hash3(Math.floor(x * 1.3 + 7), Math.floor(y * 4), 6));
-        return f < 0.3 ? mix(c, earth[2], 0.6) : c;
+        const c = mix(C('#8e8270'), C('#7c705e'), hash3(Math.floor(x * 1.3 + 7), Math.floor(y * 4), 6));
+        return f < 0.25 ? mix(c, earth[2], 0.5) : c;
       }
-      // Packed terra rossa, paler where feet wear it, limestone chips and grit, gravel at the margins.
-      let c = earth[Math.floor(vnoise(x * 1.7, y * 1.7, 3) * 2.99)];
-      c = mix(c, C('#b07e5e'), 0.35 * sstep(0.55, 0.8, fbm(x * 1.3, y * 1.3, 21, 2)));
-      c = mix(c, mix(c, C('#5e3c2c'), 0.5), sstep(0.6, 0.4, n1) * 0.4);
-      if (n2 > 0.87) c = mix(c, C('#c4b8a2'), 0.45);
-      const e = Math.min(x - tx, tx + 1 - x, y - ty, ty + 1 - y);
-      const edgeRock = (dx, dy) => !isWalk(tx + dx, ty + dy) && !isQuay(tx + dx, ty + dy);
-      const near = (x - tx < 0.2 && edgeRock(-1, 0)) || (tx + 1 - x < 0.2 && edgeRock(1, 0)) || (y - ty < 0.2 && edgeRock(0, -1)) || (ty + 1 - y < 0.2 && edgeRock(0, 1));
-      if (near) {
-        const g = sstep(0.2, 0.02, e) * (0.6 + 0.6 * (fbm(x * 5, y * 5, 23, 2) - 0.5));
-        const grit = vnoise(x * 26, y * 26, 7) > 0.5 ? C('#c8bfad') : C('#a39884');
-        c = mix(c, grit, clamp(g, 0, 1) * 0.85);
-      }
+      return trodden(T, k, x, y, tx, ty, n1, n2);
+    }
+    if (zone === Z.SPILL && nz > 0.55) return trodden(T, k, x, y, Math.floor(x), Math.floor(y), n1, n2);
+    if ((zone === Z.MARGIN || stepEdge) && nz > 0.55) {
+      // Off the trodden line but still on the way: bare rock, grit and stones, a little soil.
+      let c = mix(mix(C('#c4b9a4'), C('#ab9f8a'), n1), earth[2], 0.3 * sstep(0.3, 0.5, T.MK[k]));
+      if (vnoise(x * 24, y * 24, 7) > 0.55) c = mix(c, C('#9a8e7c'), 0.5);
+      if (fbm(x * 1.6, y * 1.6, 81, 2) > 0.58) c = mix(c, C('#8a7650'), 0.45);
+      if (T.BANK[k] > 0.3) c = mix(c, C('#7a6a52'), 0.3 * T.BANK[k]);
       return c;
     }
-    if (zone === Z.YARD) {
-      let c = mix(C('#9a7a5c'), C('#8a6e52'), n1);
-      if (n2 > 0.7) c = mix(c, C('#7a8a4a'), 0.5);
+    if (zone === Z.YARD && nz > 0.55) {
+      let c = mix(C('#a08c6e'), C('#93805f'), n1);
+      if (n2 > 0.7) c = mix(c, C('#7a8a4a'), 0.45);
+      if (T.MK[k] < 0.7) c = mix(c, C('#b4aa96'), sstep(0.7, 0.5, T.MK[k]) * 0.5); // worn margin
       return c;
+    }
+    // A dry-stone retaining wall under the path's edge.
+    if (nz < 0.55) {
+      const wl = wallAt(T, k, x, y, z, T.GX[k], T.GY[k]);
+      if (wl && wl.f > 0.35) {
+        let c = mix(C('#c4b9a3'), C('#a3977f'), hash3(wl.stone, wl.course, 13));
+        c = mix(c, C('#b8ae9c'), 0.4 * hash3(wl.stone, wl.course, 14));
+        if (wl.joint) c = mix(C('#5a5046'), C('#6e6252'), n2);
+        if (vnoise(x * 6, y * 6, z * 6 + 15) > 0.78) c = mix(c, C('#98a084'), 0.4); // lichen
+        return c;
+      }
     }
     // Rock.
     const sl = T.SL[k];
@@ -630,6 +745,50 @@ function groundMaterial(T) {
     }
     return c;
   }, { tag: 'ground', spec: 0.04, shin: 10 });
+}
+
+// The trodden way's surface: packed terra rossa in changing tones, worn paler down its line,
+// broken by slabs of bare limestone, patches of gravel and loose chips; two goat-worn ruts that
+// follow its edges round the turns; roots and a dark damp band on the inner side under the bank;
+// grit and rock where it thins out at the margins; now and then a stone laid across it.
+function trodden(T, k, x, y, tx, ty, n1, n2) {
+  const m = T.MK[k], w2 = T.W2[k], bank = T.BANK[k];
+  const tone = fbm(x * 0.55, y * 0.55, 83, 2);
+  let c = mix(mix(earth[2], earth[0], sstep(0.3, 0.55, tone)), earth[1], sstep(0.55, 0.75, tone));
+  // The worn line down the middle, paler; hollows where feet have dug it out, darker.
+  c = mix(c, C('#c8b998'), 0.55 * sstep(0.84, 0.97, w2) * sstep(0.35, 0.6, fbm(x * 1.1, y * 1.1, 21, 2)));
+  c = mix(c, C('#8c7a5c'), sstep(0.6, 0.4, n1) * 0.3);
+  // Ruts and a goat track along the way's contours.
+  const wob = 0.025 * (vnoise(x * 3.5, y * 3.5, 63) - 0.5) * 2;
+  if (Math.abs(w2 - 0.74 - wob) < 0.022 && vnoise(x * 1.3, y * 1.3, 65) > 0.3) c = mix(c, C('#847056'), 0.45);
+  if (Math.abs(w2 - 0.9 - wob) < 0.015 && vnoise(x * 11, y * 11, 67) > 0.45) c = mix(c, C('#8a765a'), 0.5);
+  // Bare limestone slabs breaking through, cracked at their edges.
+  const v = voronoi(x * 2.3, y * 2.3, 0, 0.9, 7);
+  if (v.id > 0.86 && fbm(x * 0.45, y * 0.45, 57, 2) > 0.5 && v.f1 < 0.3 + (v.id - 0.8) * 0.8) {
+    c = mix(c, mix(C('#c6bdaa'), C('#b0a690'), clamp(v.id * 3 - 2.4 + n1 * 0.4, 0, 1)), 0.75 * sstep(0.3 + (v.id - 0.8) * 0.8, 0.15, v.f1));
+    if (v.f2 - v.f1 < 0.06) c = mix(c, C('#7a6c5a'), 0.5);
+  }
+  // Gravel and loose chips.
+  const gr = fbm(x * 0.9, y * 0.9, 59, 2);
+  if (gr > 0.66 && vnoise(x * 30, y * 30, 61) > 0.5) c = mix(c, vnoise(x * 17, y * 17, 9) > 0.5 ? C('#b8ad9a') : C('#9a8e7c'), 0.5);
+  else if (n2 > 0.92) c = mix(c, C('#c4b8a2'), 0.4);
+  // The inner side: damp, darker earth, roots across it from the scrub.
+  if (bank > 0) {
+    c = mix(c, C('#76664e'), 0.5 * bank * sstep(0.95, 0.6, m));
+    const root = Math.abs(Math.sin(x * 7.3 + y * 5.1 + 3 * fbm(x * 2, y * 2, 87, 2))) < 0.05 && fbm(x * 1.7, y * 1.7, 89, 2) > 0.56;
+    if (root && m < 0.85) c = mix(c, C('#5e4a36'), 0.75);
+  }
+  // Thinning out to grit and rock at the edges.
+  if (m < 0.62) {
+    const grit = vnoise(x * 26, y * 26, 7) > 0.5 ? C('#b8ad9a') : C('#9a8e7c');
+    c = mix(c, grit, sstep(0.62, 0.5, m) * (0.35 + 0.35 * vnoise(x * 6, y * 6, 23)));
+  }
+  // A stone laid across the way.
+  if (T.ZN[k] === Z.PATH) {
+    const b = barAt(x, y, tx, ty);
+    if (b > 0.3) c = mix(C('#ada08a'), C('#988b76'), hash3(Math.floor(x * 3), Math.floor(y * 3), 91));
+  }
+  return c;
 }
 
 function plantMaterial(kind) {
