@@ -129,11 +129,19 @@ export function isoScene() {
       u.pn = plaster + (u.v2 ? '2' : '');
       return u;
     });
+    // A hipped roof stands ~1 m over the walls and its eave overhangs: only where no walkable tile
+    // lies beside the house or behind it on screen (it would catch clicks meant for an exit there).
+    const hipOk = (u) => {
+      if (!mayRise(x0, u.xs, u.xe, y0, d, z, z + u.H + 48)) return false;
+      for (let y = y0 - 1; y <= yf; y++) for (const x of [u.xs - 1, u.xe + 1]) if (heights.has(key(x, y))) return false;
+      for (let x = u.xs; x <= u.xe; x++) if (heights.has(key(x, y0 - 1))) return false;
+      return true;
+    };
     U.forEach((u, i) => {
       const prev = U[i - 1];
       const h = hash(u.xs, y0, 63);
       u.roof = roofs?.[i] ?? (roof !== 'flat' ? roof
-        : massing && widths.length > 1 && h < 0.2 && u.rise === 0 && u.w <= 6 && d <= 6 && (!prev || prev.H <= u.H) ? 'hip' : 'flat');
+        : massing && widths.length > 1 && h < 0.2 && u.rise === 0 && u.w <= 6 && d <= 6 && (!prev || prev.H <= u.H) && hipOk(u) ? 'hip' : 'flat');
       u.cornice = u.roof !== 'flat' || !dressing ? null : [null, 'a', 'b', 'c', 'a'][Math.floor(hash(u.xs, y0, 65) * 5)];
     });
     const unitAt = (x) => U.find((u) => x >= u.xs && x <= u.xe);
@@ -192,7 +200,7 @@ export function isoScene() {
         const coined = u.v2 || hash(u.xs, y0, 68) < 0.35;
         const pipeOk = [u.xs - 1, u.xs].every((x) => {
           const ch = (c, i) => (varied ? vary(c ?? '#', x, yf, i) : c ?? '#');
-          return !'DSA_'.includes(ch(front[x - x0], 0)) && !ups.some((s, i) => 'B_'.includes(ch(s[x - x0], i + 1)));
+          return ch(front[x - x0], 0) === '#' && !ups.some((s, i) => 'B_'.includes(ch(s[x - x0], i + 1)));
         });
         if (u.cornice) {
           for (let x = u.xs; x <= u.xe; x++) dress(`cornice_${u.pn}_${u.cornice}_s`, x, yf, z + u.H - CORNICE_PX, L_CORNICE, 's', z + u.H);
