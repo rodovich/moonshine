@@ -158,6 +158,37 @@ test.describe('isometric view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a map\'s sky and backdrop fill the void behind the scene, and backdrop pieces take no clicks', async ({ page }) => {
+    const errors = await boot(page, '?view=iso&map=cistern_court&x=1&y=8&seed=3');
+    await waitIdle(page);
+    await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world), null, 10000);
+    const voidAt = () => window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.reduce((n, v) => n + v.uncovered, 0);
+    const before = await page.evaluate(`(${voidAt})()`);
+    // A backdrop piece beyond the map's north corner, where the court shows the void.
+    await page.evaluate(() => {
+      const iso = window.moonshine.world.mapDef.iso;
+      iso.backdrop = (g, kit) => { const l = []; kit.add(l, 'cistern', 'lemon_tree', -2, 4, 0); return l; };
+    });
+    await waitFor(page, () => !window.moonshine.view.loading());
+    await page.waitForTimeout(100);
+    const r = await page.evaluate(`(() => {
+      const g = window.moonshine;
+      const ren = g.view.renderer;
+      g.render();
+      const piece = ren.backdropCache.list[0];
+      const k = piece.rect && g.view.pick(g.world, piece.rect.x + piece.rect.w / 2, piece.rect.y + piece.rect.h / 2);
+      return { drawn: !!piece.rect, picked: ren.hits.some((h) => h.d === piece), voidWith: (${voidAt})(), pickTile: k && [k.tx, k.ty] };
+    })()`);
+    expect(r.drawn).toBe(true);
+    expect(r.picked).toBe(false);
+    expect(r.voidWith).toBeLessThan(before);
+    // A sky fills the rest.
+    const after = await page.evaluate(() => { window.moonshine.world.mapDef.iso.sky = ['#4070c0', '#a0c8e8']; return window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.filter((v) => v.uncovered); });
+    expect(after).toEqual([]);
+    await page.evaluate(() => { const iso = window.moonshine.world.mapDef.iso; delete iso.sky; delete iso.backdrop; });
+    expect(errors).toEqual([]);
+  });
+
   test('clicks reach a character behind a scene piece, and pass through a piece\'s clear pixels', async ({ page }) => {
     // The Counting Woman on the Hundred Steps, the top step of the flight in front of her.
     const errors = await boot(page, '?view=iso&map=hundred_steps&x=11&y=18&flags=act1.moonrise,act2.started,n.stepsArrived,piano.slid,movers.met&items=guidebook&seed=3');
