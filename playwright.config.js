@@ -21,7 +21,7 @@ export default defineConfig({
     // Everything, including the full story playthroughs (the only place they all run).
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 672 } }, testIgnore: [/mobile\.spec\.js/, /iso(-maps|-void)?\.spec\.js/] },
     // Touch, layout, and audio unlock on a phone.
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.js/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /(mobile|iso-perf)\.spec\.js/ },
     // Safari: the engine's focused tests (input, saves, scripts, the isometric
     // smoke tests), not the story again; and an iPhone profile for touch.
     { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 768, height: 672 } }, testMatch: /(smoke|features|robustness|iso)\.spec\.js/ },
