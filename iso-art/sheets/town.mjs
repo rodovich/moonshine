@@ -6,11 +6,18 @@
 //     pave_crack, pave_moon_eye, pave_moon_eye_lit, scrape_x/_y/_turn (decals: the piano's gouges, over paving), cobble_0..3, yard_0..2, water_0..2 (anim water),
 //     water_n_*, water_w_* (anims water_n, water_w: water with a quay wall to its north or west)
 //     water[_n|_w]_p<0..15> (anims): position variants of a 4×4 block; iso-kit's done() swaps them in for water, water_n, water_w
-//   Ground storeys (96 px, with a plinth): w_<plaster>_s_<kind> on a south face, w_<plaster>_e_<kind> on an east face
-//     s kinds: plain window window_box window_closed door shop arch pipe (a drainpipe) blind (a walled-up arch); e kinds: plain window window_closed door
-//   Upper storeys (96 px): u_<plaster>_s_<kind> (plain window window_box window_closed balcony pipe blind), u_<plaster>_e_<kind> (plain window window_closed)
-//   Courses (40 px): c_<plaster>_s, c_<plaster>_e; retain_s/e (ashlar), quay_s/e (wet stone at a canal)
-//   plaster = white | ochre | rose | sky | sage (the SNES swaps; each wears its own shutters)
+//   Ground storeys (96 px, with a plinth): w_<pv>_s_<kind> on a south face, w_<pv>_e_<kind> on an east face
+//     s kinds: plain window window_box window_closed door door_blue shop arch pipe (a drainpipe) blind (a walled-up arch)
+//     niche patch (fallen plaster); e kinds: plain window window_closed door patch
+//   Upper storeys (96 px): u_<pv>_s_<kind> (plain window window_box window_closed balcony pipe blind niche patch), u_<pv>_e_<kind> (plain window window_closed)
+//   Attic courses (40 px): c_<pv>_s, c_<pv>_e, c_<pv>_s_vent; retain_s/e (ashlar), quay_s/e (wet stone at a canal);
+//     low_<white|ochre|rose>_<s|e> (plain plaster under the lower houses' roofs)
+//   plaster = white | ochre | rose | sky | sage (the SNES swaps; each wears its own shutters); pv = <plaster> (plain),
+//     <plaster>2 (plain, a shade off, square heads), <plaster>g (grand: string courses, moulded surrounds, keystones),
+//     <plaster>g2 (grand, stone dressings, square heads)
+//   Dressings over faces (iso-kit's house()): cornice_<plaster>g[2]_<a|b|c>_<s|e>, quoin_se_<g|u|c>_<s|e>, quoin_sw_<k>,
+//     quoin_ne_<k>, dpipe_[foot_][top_]96, dpipe[_top]_40, vine_root, vine_up, wall_lamp[_lit]
+//   Roof things: roof_room[_green], roof_pergola, roof_washing (2×1), roof_stack[_low], rail_<n|s|e|w>
 //   Roofs: roof_<plaster> (a flat roof's top, 64×32), lip_x, lip_y (its edge), hip_<w>x<d> (terracotta, w and d 1–6; base at the walls' top)
 //   Domes: dome_1x1, dome_2x2
 //   Stairs (40 px drop across a tile): stairs_down, stairs_up, stairs_right, stairs_left (named by the way they descend)
@@ -35,9 +42,9 @@ const floor = (name, build) => frame(name, build, { diamond: [1], fp: [1, 1], h:
 const prop = (name, build, fp = [1, 1], h = 40, opts = {}) => frame(name, build, { post: POST.prop, shadow: true, fp, h, ...opts });
 const arch = (name, build, fp = [1, 1], h = 40) => frame(name, build, { post: POST.arch, shadow: false, fp, h });
 
-const S_KINDS = ['window', 'window_box', 'window_closed', 'door', 'shop', 'arch', 'pipe', 'blind'];
+const S_KINDS = ['window', 'window_box', 'window_closed', 'door', 'door_blue', 'shop', 'arch', 'pipe', 'blind', 'niche'];
 const E_KINDS = ['window', 'window_closed', 'door'];
-const U_S = ['window', 'window_box', 'window_closed', 'balcony', 'pipe', 'blind'];
+const U_S = ['window', 'window_box', 'window_closed', 'balcony', 'pipe', 'blind', 'niche'];
 const U_E = ['window', 'window_closed'];
 
 function feature(kind, P, h) {
@@ -75,11 +82,12 @@ export default {
     // Water along a quay wall to its north or west: darker in the wall's shadow, the stone reflected.
     for (const e of ['n', 'w']) for (let i = 0; i < 3; i++) out.push(floor(`water_${e}_${i}`, () => T.water({ t: i / 3, edge: e })));
 
-    // ---- Walls in each plaster, and in its second house (`<plaster>2`: square heads, stone dressings)
+    // ---- Walls in each plaster: plain (`<plaster>`, and `<plaster>2` a shade off with square heads), and
+    // grand (`<plaster>g`: string courses, moulded surrounds, keystones; `<plaster>g2`: stone dressings)
     for (const [name, P] of Object.entries(T.PLASTERS)) {
-      for (const v of ['', '2']) {
-        const pn = name + v, o = { plaster: name, v2: v === '2' };
-        const seed = Object.keys(T.PLASTERS).indexOf(name) * 2 + (v ? 1 : 0) + 3;
+      for (const v of ['', '2', 'g', 'g2']) {
+        const pn = name + v, o = { plaster: name, v2: v.endsWith('2'), grand: v.startsWith('g') };
+        const seed = Object.keys(T.PLASTERS).indexOf(name) * 2 + (v.endsWith('2') ? 1 : 0) + 3;
         const wall = (fn, face, h, k, upper) => split(fn, () => T.townFacade(face, h, k, { ...o, upper, seed }), { [fn]: face === 's' ? left : right }, { trimTop: true, fp: [1, 1], h: Math.round(h * 40) });
         out.push(split(`w_${pn}_plain`, () => T.townFacade('s', STOREY, 'plain', o), { [`w_${pn}_s_plain`]: left, [`w_${pn}_e_plain`]: right }, { trimTop: true, fp: [1, 1], h: 96 }));
         for (const k of [...S_KINDS, 'patch']) out.push(wall(`w_${pn}_s_${k}`, 's', STOREY, k, false));
@@ -92,8 +100,8 @@ export default {
         out.push(wall(`c_${pn}_s_vent`, 's', 1, 'vent', true));
       }
       // Cornices crowning each house's wall (drawn over its top storey's faces), in its dressings' color.
-      for (const v of ['', '2']) for (const st of ['a', 'b', 'c']) {
-        const trim = v ? T.PLASTERS2[name].trim : T.TRIM1[name];
+      for (const v of ['g', 'g2']) for (const st of ['a', 'b', 'c']) {
+        const trim = v === 'g2' ? T.PLASTERS2[name].trim : T.TRIM1[name];
         out.push(split(`cornice_${name}${v}_${st}`, () => union(T.cornice(st, 's', { trim }), T.cornice(st, 'e', { trim })), { [`cornice_${name}${v}_${st}_s`]: left, [`cornice_${name}${v}_${st}_e`]: right }, { fp: [1, 1], h: Math.round(T.CORNICE_H[st] * 40) }));
       }
       out.push(floor(`roof_${name}`, () => T.roofTopFor(P.wall)));
@@ -114,6 +122,11 @@ export default {
     out.push(split('vine_root', () => T.wallVine({ root: true, seed: 5 }), { vine_root: left }, { fp: [1, 1], h: 96 }));
     out.push(split('vine_up', () => T.wallVine({ root: false, seed: 8 }), { vine_up: left }, { fp: [1, 1], h: 96 }));
     out.push(split('wall_lamp', () => T.wallLamp(), { wall_lamp: left }, { fp: [1, 1], h: 96 }), split('wall_lamp_lit', () => T.wallLamp({ lit: true }), { wall_lamp_lit: left }, { fp: [1, 1], h: 96 }));
+    // The walls under the lower houses' roofs (lowRoofs' `down`), in the lowhouses' three plasters.
+    for (const [n, c] of [['white', '#ece6d8'], ['ochre', '#e4b870'], ['rose', '#e4a898']]) {
+      out.push(split(`low_${n}`, () => T.lowWall(c), { [`low_${n}_s`]: left, [`low_${n}_e`]: right }, { trimTop: true, fp: [1, 1], h: 40 }));
+      out.push(split(`low_${n}_s_win`, () => T.lowWall(c, { window: true }), { [`low_${n}_s_win`]: left }, { trimTop: true, fp: [1, 1], h: 40 }));
+    }
     out.push(split('retain',() => retainingWall(1), { retain_s: left, retain_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
     out.push(split('quay', () => T.quayWall(1), { quay_s: left, quay_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
 
