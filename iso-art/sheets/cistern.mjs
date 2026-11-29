@@ -108,6 +108,8 @@ export default {
       const off = dir === 'x' ? o : -o;
       out.push(frame(n, () => parapet(dir, 0.9, { offset: off }), { post: POST.arch, shadow: true, fp: [1, 1], h: 36, render: runShadow(dir, () => parapet(dir, 0.9, { offset: off }), o) }));
     }
+    // The sighting pin on the west-edge piece (the far pin at the court's (19, 4)), on the wall's line.
+    out.push(frame('parapet_y_w_pin', () => union(parapet('y', 0.9, { offset: 0.35 }), move(sightPin('blade'), -0.35, 0, 0.9)), { post: POST.arch, shadow: true, fp: [1, 1], h: 58, render: runShadow('y', () => parapet('y', 0.9, { offset: 0.35 }), -0.35) }));
     out.push(prop('parapet_pier', () => parapetPier(0.95), [1, 1], 38, { shadow: true, post: POST.arch }));
     out.push(runProp('parapet_y_pin', 'y', () => union(parapet('y', 0.9), move(sightPin('blade'), 0, 0, 0.9)), 58));
     out.push(runProp('lowwall_y', 'y', () => parapet('y', 0.55, { thick: 0.28 }), 22));
