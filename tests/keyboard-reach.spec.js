@@ -4,7 +4,7 @@
 // couldn't reach with the arrow keys and Z. It fails the suite if anything is
 // unreachable (strict since every act came clean). Mark a thing Cheryl truly
 // can't reach with `unreachable: '<reason>'` on the entity.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { boot } from './helpers.js';
 import { checkKeyboard } from './check-keyboard.mjs';
 

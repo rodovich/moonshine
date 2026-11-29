@@ -9,7 +9,7 @@
 // for the clapper, and comes back to seat it. The pointer run gets the
 // clapper first, does the relay before the rope (so the Kid throws the disc
 // up from the mud), then the rope, and goes down once.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { snap, waitFor, shot, stepKey, clickUi } from './helpers.js';
 
 const DIRKEY = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };

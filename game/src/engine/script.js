@@ -6,7 +6,7 @@
 // src/engine/README.md for the full reference.
 
 import { DIR_VEC, dirBetween } from './entity.js';
-import { pathToDirs } from './world.js';
+import { pathToDirs, safeCall } from './world.js';
 import { playMusic, stopMusic, sfx, playCue, windDownMusic, startLoop, stopLoop, setWrongness, muffleMusic, bendMusic, setLoopVolume } from './sound.js';
 import { loadSheet } from './art.js';
 import { TILE } from './tilemap.js';
@@ -323,6 +323,12 @@ export function makeApi(world) {
     },
     // Resolves on the next key (Z/X and friends) or tap: for a full-screen
     // picture the player dismisses (the Ship Plan).
+    // Run fn after `seconds` of game time, without blocking the script (a
+    // pose that ends by itself). Game time: it pauses with the game, and the
+    // test clock advances it.
+    after(seconds, fn) {
+      world.waitTicks(Math.max(1, Math.round(seconds * 60))).then(() => safeCall(fn));
+    },
     waitForInput() {
       return new Promise((resolve) => {
         world.inputWaiters = world.inputWaiters || [];

@@ -8,7 +8,7 @@ import { inRect } from '../ui.js';
 import { ISO_W, ISO_H, HW, proj } from './project.js';
 import { IsoRenderer } from './render.js';
 import { draftOverrides } from './convert.js';
-import { bindSnesSheets } from './sprites.js';
+import { bindSnesSheets, artLoading } from './sprites.js';
 import { artSkin } from './artskin.js';
 import { ISO_TINTS } from '../../../assets/iso/tints.js';
 import { IsoTextBox, IsoInventory, IsoTitle, drawHud, drawBark, drawHint, drawCard, BAG_BTN, BANNER, setIsoSkin, standIn } from './ui.js';
@@ -49,6 +49,11 @@ export class IsoView {
   attach(game) {
     bindSnesSheets(game.content.iso?.sheets, game.content.iso?.aliases);
     setIsoSkin(artSkin(standIn));
+  }
+
+  // Is art still loading? (The test clock waits.)
+  loading() {
+    return artLoading();
   }
 
   makeTextBox() { return new IsoTextBox(); }
@@ -269,14 +274,20 @@ export class IsoView {
     layer.save();
     clipTo(layer);
     layer.globalCompositeOperation = 'destination-out';
-    for (const p of pools) {
-      for (const [k, a] of [[1, 0.4], [0.75, 0.6], [0.5, 1]]) {
-        layer.globalAlpha = a;
-        layer.beginPath();
-        layer.ellipse(p.x, p.y, p.rx * k, p.ry * k, 0, 0, Math.PI * 2);
-        layer.fill();
-      }
-    }
+    // Each pool cuts the dark with a smooth falloff (full light in the
+    // middle third, easing out to nothing at its edge); where pools overlap
+    // their cuts multiply, so they blend instead of ringing.
+    const pool = (c, p, stops, color) => {
+      c.save();
+      c.translate(p.x, p.y);
+      c.scale(1, p.ry / p.rx);
+      const gr = c.createRadialGradient(0, 0, 0, 0, 0, p.rx);
+      for (const [at, a] of stops) gr.addColorStop(at, `rgba(${color}, ${a})`);
+      c.fillStyle = gr;
+      c.fillRect(-p.rx, -p.rx, p.rx * 2, p.rx * 2);
+      c.restore();
+    };
+    for (const p of pools) pool(layer, p, [[0, 1], [0.35, 1], [0.6, 0.75], [0.8, 0.35], [1, 0]], '0, 0, 0');
     layer.restore();
     ctx.save();
     ctx.globalAlpha = Math.min(1, dark);
@@ -287,13 +298,9 @@ export class IsoView {
     ctx.globalCompositeOperation = 'screen';
     for (const p of pools) {
       if (!p.color) continue;
-      ctx.fillStyle = colorOf(p.color);
-      for (const [k, a] of [[1, 0.12], [0.5, 0.12]]) {
-        ctx.globalAlpha = a;
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y, p.rx * k, p.ry * k, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      const hex = colorOf(p.color);
+      const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
+      pool(ctx, p, [[0, 0.26], [0.4, 0.2], [0.75, 0.08], [1, 0]], rgb);
     }
     ctx.restore();
   }

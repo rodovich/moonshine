@@ -43,6 +43,7 @@ export class Game {
     this.input.onGesture = unlockAudio;
     this.effects = new Effects();
     this.textbox = this.view.makeTextBox();
+    this.textbox.now = () => this.ticks;
     this.inventory = this.view.makeInventory(content.items || {});
     this.ticks = 0;
     // Smoothed milliseconds per update tick and per rendered frame (CPU time
@@ -64,6 +65,8 @@ export class Game {
     }
     this.last = performance.now();
     this.acc = 0;
+    this.testClock = !!this.debug.testClock;
+    this.test = this.testClock ? makeTestClock(this) : null;
     this.frame = this.frame.bind(this);
     requestAnimationFrame(this.frame);
   }
@@ -129,6 +132,9 @@ export class Game {
     if (whole >= 1 && Math.abs(dt - whole * STEP) < 1.5) dt = whole * STEP;
     this.acc += dt;
     let n = 0;
+    // Under the test clock (?testclock=1) the game advances only when a
+    // test steps it (this.test, below); frames still draw.
+    if (this.testClock) this.acc = 0;
     while (this.acc >= STEP - 0.01 && n < 8) {
       const t0 = performance.now();
       guard('update', () => this.update());
@@ -269,6 +275,51 @@ export class Game {
 function titleState() {
   const save = hasSave() ? loadSave() : null;
   return { canContinue: !!save, finished: !!(save && save.flags && save.flags['game.complete']) };
+}
+
+// The test clock: tests advance the game a tick at a time instead of
+// waiting on the wall clock. Promise continuations (scripts' awaits) run
+// after every tick, as they do between real frames, and the page yields to
+// the browser every 30 ticks so images can load and timers fire.
+function makeTestClock(game) {
+  // Game time waits while the view's art is still loading (a few seconds at most).
+  const settle = async () => {
+    const t0 = performance.now();
+    while (game.view.loading?.() && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 10));
+  };
+  const tick = async (i) => {
+    if (i % 10 === 0) await settle();
+    guard('update', () => game.update());
+    await null;
+    await null;
+    if (i % 30 === 29) await new Promise((r) => setTimeout(r, 0));
+  };
+  return {
+    clock: true,
+    // Advance n ticks (1/60 s each), then draw.
+    async step(n = 1) {
+      for (let i = 0; i < n; i++) await tick(i);
+      guard('render', () => game.render());
+      return game.ticks;
+    },
+    // Advance until pred() holds, up to maxTicks of game time and at least
+    // minMs of real time (for things outside the game, like image loads).
+    // Resolves true, or false on timeout.
+    async until(pred, maxTicks = 480, minMs = 0) {
+      const t0 = performance.now();
+      for (let i = 0; ; i++) {
+        let ok = false;
+        try { ok = !!pred(); } catch { ok = false; }
+        if (ok) {
+          guard('render', () => game.render());
+          return true;
+        }
+        if (i >= maxTicks && performance.now() - t0 >= minMs) return false;
+        await tick(i);
+        if (i % 10 === 9) guard('render', () => game.render());
+      }
+    },
+  };
 }
 
 function guard(what, fn) {

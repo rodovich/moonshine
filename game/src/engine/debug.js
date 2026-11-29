@@ -20,6 +20,8 @@ export function readDebugParams(content) {
     start: false,
     state: null,
     nosave: false,
+    // ?testclock=1: the game advances only when a test steps it (game.test).
+    testClock: q.get('testclock') === '1',
   };
   const startMode = q.get('start');
   if (q.has('map') || startMode) {

@@ -9,7 +9,7 @@
 // roofs below the south edge at -80; the stair down at x11-12.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond } from './iso-edges.js';
+import { townBeyond, townBelow, stairWell } from './iso-edges.js';
 import { composeSquare } from './square.js';
 
 const W = 24;
@@ -59,9 +59,11 @@ function build(g) {
   for (let x = 0; x < W; x++) {
     if (x === 11 || x === 12) continue;
     S.column(x, 16, -120, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], x === W - 1 ? [['retain_e', 40], ['retain_e', 40], ['retain_e', 40]] : [], ['pave_nw', 0]);
-    S.prop('cistern', x === 10 || x === 13 ? 'parapet_pier' : 'parapet_x', x, 16, 0);
+    S.prop('cistern', x === 10 || x === 13 ? 'parapet_pier' : 'parapet_x_n', x, 16, 0);
   }
   S.lowRoofs(0, 17, W, { z: -80, skip: [11, 12] });
+  townBelow(S, { y: 17, w: W });
+  stairWell(S, { xs: [11, 12], rows: [[16, 0], [17, -40]] });
   // The town beyond the square's east and west sides.
   townBeyond(S, { side: 'east', x: W - 1, y0: 4, y1: 15 });
   townBeyond(S, { side: 'west', x: 0, y0: 4, y1: 15 });

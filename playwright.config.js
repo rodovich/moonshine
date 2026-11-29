@@ -18,12 +18,16 @@ export default defineConfig({
     viewport: { width: 768, height: 672 },
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 672 } }, testIgnore: /mobile\.spec\.js/ },
+    // Everything, including the full story playthroughs (the only place they all run).
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 672 } }, testIgnore: [/mobile\.spec\.js/, /iso(-maps)?\.spec\.js/] },
+    // Touch, layout, and audio unlock on a phone.
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.js/ },
-    // Safari: desktop WebKit for the full suite, and an iPhone profile for touch.
-    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 768, height: 672 } }, testIgnore: /mobile\.spec\.js/ },
+    // Safari: the engine's focused tests (input, saves, scripts, the isometric
+    // smoke tests), not the story again; and an iPhone profile for touch.
+    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 768, height: 672 } }, testMatch: /(smoke|features|robustness|iso)\.spec\.js/ },
     { name: 'iphone', use: { ...devices['iPhone 13'] }, testMatch: /mobile\.spec\.js/ },
-    // The story playthroughs again in the isometric view (the view is
+    // The isometric view: its own tests (every map renders, clicks land,
+    // depth and outline), plus one pointer playthrough per act (the view is
     // remembered in localStorage, so every page starts in it).
     {
       name: 'iso',
@@ -33,7 +37,8 @@ export default defineConfig({
         screenshot: 'only-on-failure',
         storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'moonshine.view', value: 'iso' }] }] },
       },
-      testMatch: /(opening|act[2-6])\.spec\.js/,
+      testMatch: /(opening|act[2-6]|iso|iso-maps)\.spec\.js/,
+      grep: [/isometric/, /pointer: (the whole opening|Act 2, the piano first|Act 3|Act 4|Act 5|Act 6)/],
     },
   ],
   webServer: {

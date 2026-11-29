@@ -48,13 +48,13 @@ function build() {
   for (let x = 0; x < W; x++) {
     S.column(x, 9, SEA, faced(x) ? [] : [['quay_s', 40]], [], ['pave_nw', 0]);
     S.prop('town', 'lip_x', x, 9, 0);
-    for (let y = 10; y <= 13; y++) if (!(y === 10 && (x === 1 || x === 2))) S.add('town', y === 10 ? 'water_n' : 'water', x, y, SEA, 1, 1, 0);
+    for (let y = 10; y <= 19; y++) if (!(y === 10 && (x === 1 || x === 2))) S.add('town', y === 10 ? 'water_n' : 'water', x, y, SEA, 1, 1, 0);
   }
   S.add(H2, 'culvert', 1, 9, SEA, 2, 1, 0.1);
   S.add(H2, 'outflow', 1, 10, SEA, 2, 1, 0);
   S.add(H2, 'keyhole', 30, 9, SEA, 2, 1, 0.1);
   // Mott's ferry, the Persistence, alongside (bobbing).
-  S.add(H2, 'persistence', 8, 9.1, SEA, 10, 3, 1);
+  S.add(H2, 'persistence', 8, 10.1, SEA, 10, 3, 1); // half a tile off the quay, so the hull clears its edge
   return S;
 }
 

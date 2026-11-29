@@ -2,7 +2,7 @@
 // into the Fountain from all four sides, by keyboard and by pointer, in every
 // state the Fountain has, and check the game never hangs: no page errors, the
 // loop keeps ticking, and no scene is left waiting.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 
 const STATES = {
   'act 2 (wet)': 'act1.moonrise,act2.started,piano.slid,got.crowbar',

@@ -7,7 +7,7 @@
 // crypt, and goes back down through the Founders' Door for the rubbing. The
 // pointer run also takes the drop-ladder shortcut both ways before the valve,
 // and both runs check that the passage's water shuts the hall's west end after it.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { snap, waitFor, shot, stepKey, clickUi } from './helpers.js';
 
 const DIRKEY = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };

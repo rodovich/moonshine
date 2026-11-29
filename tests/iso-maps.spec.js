@@ -1,7 +1,7 @@
 // Every map renders and plays in the isometric view: each one loads, draws
 // without errors, and the open floor tiles near Cheryl can be clicked. Screenshots
 // of every map go to tests/screenshots/iso-maps/ for review.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { mkdirSync } from 'node:fs';
 import { boot } from './helpers.js';
 

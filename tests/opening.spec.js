@@ -1,6 +1,6 @@
 // Plays the whole opening, start to finish: once by keyboard alone, once by
 // pointer alone. Screenshots of key moments go to tests/screenshots/opening-*.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { boot, snap, waitFor, shot, stepKey } from './helpers.js';
 import { settle, newGame, readThrough, pageTexts, kbAdvance, kbWalk, kbFace, kbInteract, kbHold, clickTileAt, ptrAdvance, ptrWalk, ptrInteract, ptrUse } from './playthrough.js';
 
