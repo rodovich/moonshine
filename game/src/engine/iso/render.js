@@ -22,6 +22,10 @@ const SLAB_Z = 64;
 const CUT_X = 112;
 const CUT_Y = 80; // overhead tiles float this high above their floor
 const SHADE = { top: 1, south: 0.8, east: 0.62 };
+// A hand-built map's camera may rise this far above its highest floor (two storeys).
+const BOUNDS_ABOVE = 240;
+// ...and this far below its lowest row's front (a stair down past the edge, the Court's squeeze).
+const BOUNDS_BELOW = 96;
 
 let nextId = 1;
 const idOf = (img) => img.__isoId || (img.__isoId = nextId++);
@@ -176,26 +180,31 @@ export class IsoRenderer {
   bounds(world) {
     const iso = this.model(world);
     const b = { x0: 0, x1: (iso.w + iso.h) * HW, y0: -iso.maxZ - 16, y1: (iso.w + iso.h) * HH + 16 };
-    // A hand-built scene: as high and as low as its pieces reach (a hill's
-    // top at z 1120, a stair going down below the map's last row).
+    // A hand-built scene: as high and as low as the map's own floors reach
+    // (a hill's top at z 1120, a stair going down below the map's last row),
+    // with room above the highest for what stands on it. Scenery beyond the
+    // map (filler roofs, the backdrop) never widens it. iso.bounds overrides
+    // any of { x0, x1, y0, y1 } (map screen px, as proj() gives), or is
+    // (g, computed) => bounds.
     const scene = this.sceneFor(world);
     if (scene) {
       if (this.sceneCache.bounds) return this.sceneCache.bounds;
       let y0 = Infinity;
       let y1 = -Infinity;
-      for (const d of scene) {
-        const sheet = isoSheet(d.s);
-        const name = sheet && (sheet.m.anims && sheet.m.anims[d.f] ? sheet.m.anims[d.f].frames[0] : d.f);
-        const f = sheet && sheet.raw(name);
-        if (!f) continue;
-        const q = proj(d.x, d.y, d.z, this.ox);
-        y0 = Math.min(y0, q.y - f.ay);
-        y1 = Math.max(y1, q.y - f.ay + f.h);
+      for (let y = 0; y < world.map.h; y++) {
+        for (let x = 0; x < world.map.w; x++) {
+          const z = this.floorZ(world, x + 0.5, y + 0.5);
+          y0 = Math.min(y0, proj(x, y, z, this.ox).y);
+          y1 = Math.max(y1, proj(x + 1, y + 1, z, this.ox).y);
+        }
       }
       if (y0 < Infinity) {
-        b.y0 = Math.min(b.y0, y0 - 16);
-        b.y1 = Math.max(b.y1, y1 + 16);
+        b.y0 = Math.min(b.y0, y0 - BOUNDS_ABOVE);
+        b.y1 = Math.max(b.y1, y1 + BOUNDS_BELOW);
       }
+      let o = world.mapDef.iso.bounds;
+      if (typeof o === 'function') o = safeCall(o, world.api, { ...b });
+      if (o) Object.assign(b, o);
       this.sceneCache.bounds = b;
     }
     return b;
@@ -224,9 +233,12 @@ export class IsoRenderer {
     const cy = world.cam.y - Math.round(sy * 2.5);
     this.cx = cx;
     this.cy = cy;
-    const bg = world.mapDef.background ? colorOf(world.mapDef.background) : '#000000';
+    // The void: black, or the map's background color. (The no-black check
+    // sets voidColor to tell what nothing covers.)
+    const bg = this.voidColor || (world.mapDef.background ? colorOf(world.mapDef.background) : '#000000');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, ISO_W, ISO_H);
+    this.drawBackdrop(ctx, world, ms);
 
     // What to draw: cells, entities, slabs, each with a depth key.
     const items = [];
@@ -328,6 +340,9 @@ export class IsoRenderer {
     let hidden = false;
     let drawnPlayer = false;
     let shadowsDone = !scene;
+    // Floors bleed a pixel up and down under everything, so the soft edges
+    // where two floor tiles meet don't let the void show through as a seam.
+    for (const it of items) if (it.type === 'd' && it.d.layer === 0 && !it.strip) this.drawBleed(ctx, it.d, ms);
     for (const it of items) {
       // Every cast shadow goes down after the floors and before anything
       // stands on them, so no floor tile paints over one.
@@ -365,6 +380,55 @@ export class IsoRenderer {
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
     for (const e of ghosts) this.drawGhost(ctx, e);
+  }
+
+  // Behind everything: the map's sky (iso.sky: a color, or [top, bottom]
+  // colors down the screen) and its backdrop (iso.backdrop: (g, kit) =>
+  // drawables, like a scene's, often beyond the map's edges: the town below,
+  // the open sea). Backdrop pieces don't take clicks or move the camera's bounds.
+  drawBackdrop(ctx, world, ms) {
+    const iso = world.mapDef.iso;
+    if (!iso) return;
+    let sky = iso.sky;
+    if (typeof sky === 'function') sky = safeCall(sky, world.api);
+    if (sky && !Array.isArray(sky) && typeof sky === 'object') sky = [sky.top, sky.bottom].filter(Boolean);
+    if (sky) {
+      if (Array.isArray(sky)) {
+        const gr = ctx.createLinearGradient(0, 0, 0, ISO_H);
+        sky.forEach((c, i) => gr.addColorStop(sky.length > 1 ? i / (sky.length - 1) : 0, colorOf(c)));
+        ctx.fillStyle = gr;
+      } else ctx.fillStyle = colorOf(sky);
+      ctx.fillRect(0, 0, ISO_W, ISO_H);
+    }
+    // Far scenery (a skyline, a headland): frames placed on the screen,
+    // { s, f, x, y, parallax }. (x, y) is where the frame's anchor sits on
+    // screen; parallax 0 keeps it fixed to the camera, 1 moves it with the
+    // map, in between drifts slowly as the camera pans (from where the
+    // camera's x and y are 0).
+    let far = iso.far;
+    if (typeof far === 'function') far = safeCall(far, world.api);
+    for (const d of far || []) {
+      const sheet = isoSheet(d.s);
+      const f = sheet && sheet.ready && (sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f));
+      if (!f) continue;
+      const k = d.parallax ?? 0;
+      drawAnchored(ctx, f, Math.round((d.x ?? ISO_W / 2) - this.cx * k), Math.round((d.y ?? ISO_H / 2) - this.cy * k));
+    }
+    if (!iso.backdrop) return;
+    const key = JSON.stringify(world.state.flags);
+    if (!this.backdropCache || this.backdropCache.iso !== iso || this.backdropCache.key !== key) {
+      const list = (safeCall(iso.backdrop, world.api, sceneKit()) || []).map((d) => {
+        const fw = d.fw || 1;
+        const fd = d.fd || 1;
+        return { ...d, fw, fd, x0: Math.round(d.x - fw / 2), y0: Math.round(d.y - fd / 2), z: d.z || 0, layer: d.layer ?? 1 };
+      });
+      list.sort((a, b) => a.x0 + a.fw + a.y0 + a.fd - (b.x0 + b.fw + b.y0 + b.fd) || a.layer - b.layer);
+      this.backdropCache = { iso, key, list };
+    }
+    for (const d of this.backdropCache.list) {
+      const sheet = isoSheet(d.s);
+      if (sheet && sheet.ready) this.drawDrawable(ctx, d, ms, false, null, false);
+    }
   }
 
   screenY(world, it) {
@@ -550,7 +614,7 @@ export class IsoRenderer {
 
   // One drawable: its frame (or animation) with its anchor on the
   // footprint's center at its base height, its cast shadow first.
-  drawDrawable(ctx, d, ms, faded, strip = null) {
+  drawDrawable(ctx, d, ms, faded, strip = null, pickable = true) {
     const sheet = isoSheet(d.s);
     if (!sheet) return;
     const f = sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f);
@@ -571,7 +635,19 @@ export class IsoRenderer {
     ctx.globalAlpha = 1;
     d.topZ = d.z + (f.hpx || Math.max(0, f.ay - HH)); // how high it rises
     d.rect = { anchorX: f.ax, x: Math.round(x - f.ax), y: Math.round(y - f.ay), w: f.img.width, h: f.img.height, img: f.img, flip: false, scale: 1 };
-    if (!faded || d.layer < 0.1) this.hits.push({ type: 'd', d, rect: d.rect, strip });
+    if (pickable && (!faded || d.layer < 0.1)) this.hits.push({ type: 'd', d, rect: d.rect, strip });
+  }
+
+  drawBleed(ctx, d, ms) {
+    const sheet = isoSheet(d.s);
+    const f = sheet && (sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f));
+    if (!f) return;
+    const q = proj(d.x, d.y, d.z, this.ox);
+    const x = Math.round(q.x - this.cx - f.ax);
+    const y = Math.round(q.y - this.cy - f.ay);
+    if (x > ISO_W || y > ISO_H + 1 || x + f.img.width < 0 || y + f.img.height < -1) return;
+    ctx.drawImage(f.img, x, y - 1);
+    ctx.drawImage(f.img, x, y + 1);
   }
 
   // The shadow pass: drawables' and characters' cast shadows.
