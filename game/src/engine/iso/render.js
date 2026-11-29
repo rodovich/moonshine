@@ -1080,9 +1080,22 @@ export class IsoRenderer {
     return { x: q.x - this.cx, y: q.y - this.cy };
   }
 
-  // The tile of a drawable's footprint nearest a map-space point.
+  // The tile of a drawable's footprint a click at map-space point (mx, my)
+  // means. A floor: the tile nearest the point. A standing piece (a house, a
+  // shack): the tile whose south or east face is in front in the pointer's
+  // screen column, so a door or sign painted high on a building's face
+  // reaches the hotspot on its front tile.
   cellUnder(d, mx, my) {
     let best = null;
+    if (d.layer >= 0.1 && d.fw * d.fd > 1) {
+      const u = (mx - this.ox) / HW; // the screen column, in x − y
+      const xE = d.x0 + d.fw - 1; // the east column
+      const yF = d.y0 + d.fd - 1; // the front (south) row
+      // The front row's south faces span x − y from x0 − yF − 1 to xE − yF;
+      // the east column's east faces from there to xE − y0 + 1.
+      if (u <= xE - yF) return { x: Math.min(xE, Math.max(d.x0, Math.floor(u + yF + 1))), y: yF };
+      return { x: xE, y: Math.min(yF, Math.max(d.y0, Math.floor(xE - u + 1))) };
+    }
     let bestD = Infinity;
     for (let y = d.y0; y < d.y0 + d.fd; y++) {
       for (let x = d.x0; x < d.x0 + d.fw; x++) {
