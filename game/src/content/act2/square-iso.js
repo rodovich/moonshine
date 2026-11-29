@@ -20,7 +20,7 @@ const HOUSE_ISO = {
   0: { roof: 'hip' }, // the Shop
   8: {},
   13: {},
-  16: { roof: 'hip' }, // the Mayor's office
+  16: { roof: 'hip', grand: true }, // the Mayor's office (dressed: the story points here)
 };
 
 // Wall faces at the given tiles and height, for a landmark front to replace.
