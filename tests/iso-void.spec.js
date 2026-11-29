@@ -39,7 +39,7 @@ const PENDING = new Set([]);
 // with a walkable floor higher up the screen in its column. Maps still
 // being closed, as for PENDING.
 const SKY_ALLOWED = 0;
-const SKY_PENDING = new Set(['hundred_steps', 'fountain_square', 'lamp_street', 'harbor', 'crown', 'bilge']);
+const SKY_PENDING = new Set([]);
 
 const only = process.env.VOID_MAPS ? process.env.VOID_MAPS.split(',') : null;
 

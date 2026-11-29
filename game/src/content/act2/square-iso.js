@@ -36,8 +36,12 @@ function build(g) {
 
   // ---- North: the Shop, two houses, the Mayor's office (square.js's calls), the lamps.
   S.replay(calls, (c) => (c.fn === 'house' ? HOUSE_ISO[c.args[0]] : {}));
-  // The arch between the houses: a one-storey block over the passage, open beneath.
-  S.house(11, 0, 2, 4, { front: 'AA', plaster: 'ochre', roof: 'flat' });
+  // The arch between the houses, at the passage's far end (rows 0-1), the passage open to the
+  // sky in front of it. While the piano is wedged in the arch (the piano_arch object, x11-12,
+  // rows 0-1), the houses either side would hide it, so the scene draws its back end at the
+  // passage's mouth, where the Square can see it, and clicks on it reach the object.
+  S.house(11, 0, 2, 2, { front: 'AA', plaster: 'ochre', roof: 'flat' });
+  if (!flag('piano.slid')) S.add('piano', 'piano_back', 11, 2, 0, 2, 2, 1);
   S.floor(11, 0, 2, 4, { kind: 'pave_shade' });
   // The Shop window (the straw hat, then the Keeper's telescope), and the Mayor's door and plaque.
   S.prop(LM, flag('window.telescope') ? 'shopfront_scope' : 'shopfront_hat', 6, 3, 0, 2, 1);
@@ -67,7 +71,8 @@ function build(g) {
 
   // The landmark fronts replace the town kit's faces where they stand.
   const fronts = [[6, 3], [7, 3], [19, 3], [20, 3]];
-  return { S, list: S.done().filter((d) => !isFace(d, fronts, 0)) };
+  const list = S.done().filter((d) => !isFace(d, fronts, 0)).map((d) => (d.s === 'piano' ? { ...d, pick: 'piano_arch' } : d));
+  return { S, list };
 }
 
 
@@ -88,4 +93,5 @@ function backdrop() {
 const around = backdrop();
 const base = build(null);
 // follows: the flags this scene shows (none: the Square's own map doesn't change in Act 2).
-export const squareIso = { scene: (g) => build(g).list, floor: base.S.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around };
+// hide: the wedged piano's own sprite, while the scene draws it at the passage's mouth.
+export const squareIso = { scene: (g) => build(g).list, floor: base.S.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around, hide: (g) => (g && g.flag && g.flag('piano.slid') ? [] : ['piano_arch']) };

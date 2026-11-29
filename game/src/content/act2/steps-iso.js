@@ -76,7 +76,11 @@ function build(g) {
   for (const [fx, y0, y1] of FLIGHTS) {
     for (let y = y0; y <= y1; y++) {
       const z = stairZ(y0, y);
-      for (const x of [fx, fx + 1]) S.stairs(x, y, { dir: 'down', z });
+      for (const x of [fx, fx + 1]) {
+        S.stairs(x, y, { dir: 'down', z });
+        // Stone under each step tile, so no sky shows through the art's edge between steps.
+        S.add('town', 'pave_nw', x, y, z - 40, 1, 1, 0);
+      }
       if (y > y0 || y0 === 0) {
         const foot = FOOT[y0];
         const courses = (n) => Array.from({ length: n }, () => ['retain_e', 40]);
@@ -94,8 +98,9 @@ function build(g) {
         // landing (the art review's sky slot under landing 2).
         const foot = FOOT[y0];
         const m = Math.max(0, Math.ceil((z - foot) / 40));
-        S.column(fx - 1, y, z - m * 40, [], Array.from({ length: m }, () => ['retain_e', 40]), ['pave_nw', z]);
-        S.column(fx + 2, y, z - m * 40, [], [], ['pave_nw', z]);
+        const faces = (f) => Array.from({ length: m }, () => [f, 40]);
+        S.column(fx - 1, y, z - m * 40, faces('retain_s'), faces('retain_e'), ['pave_nw', z]);
+        S.column(fx + 2, y, z - m * 40, faces('retain_s'), [], ['pave_nw', z]);
       }
     }
     // Newel posts where the walls meet the landing at the flight's head.
@@ -166,7 +171,8 @@ function backdrop() {
   // Above the top: Lamp Street's houses and the town rising on.
   townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -12, zNear: 1312 });
   // Below the arch: the town going on down toward the Square.
-  townSlope(B, { x0: -10, x1: W + 9, yNear: 42, yFar: 55, zNear: -140, rise: -96 });
+  // (Its first row's roofs meet the foot of the south wall, at -120, so no sky shows between.)
+  townSlope(B, { x0: -10, x1: W + 9, yNear: 42, yFar: 55, zNear: -120, rise: -96 });
   return B.done();
 }
 const around = backdrop();
