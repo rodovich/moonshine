@@ -75,6 +75,9 @@ export default {
           return { name: `t_${x}_${y}`, keep: (tg) => { const t = tileOfTag(tg); return t && t[0] === x && t[1] === y; }, anchor: tileAnchor(x, y) };
         });
         pieces.push({ name: `b_${i}_${j}`, keep: (tg) => { const t = tileOfTag(tg); return t && !inMap(t[0], t[1]); }, anchor: tileAnchor(BX, BY) });
+        // The quay's top past the map's edge: under the backdrop's paving (anchored at tile
+        // (-60, -60), so it sorts first), filling the seams between the paving and the rock.
+        pieces.push({ name: `bq_${i}_${j}`, keep: (tg) => tg === 'Q', anchor: tileAnchor(-BX, -BY) });
         return cut(fr, img, pieces);
       },
     }));
@@ -99,7 +102,7 @@ export default {
     for (const o of outs) { if (!byName.has(o.name)) byName.set(o.name, []); byName.get(o.name).push(o); }
     const names = [];
     for (let y = 0; y < GL.H; y++) for (let x = 0; x < GL.W; x++) names.push(`t_${x}_${y}`);
-    for (const [i, j] of chunks()) names.push(`b_${i}_${j}`);
+    for (const [i, j] of chunks()) names.push(`b_${i}_${j}`, `bq_${i}_${j}`);
     for (const n of names) if (!byName.has(n)) byName.set(n, [{ name: n, img: { w: 1, h: 1, ax: 0, ay: 0, data: new Uint8Array(4) }, fp: [1, 1], h: 0 }]);
     const res = [];
     for (const [name, parts] of byName) {

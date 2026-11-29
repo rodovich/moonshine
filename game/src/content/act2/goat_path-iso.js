@@ -78,7 +78,8 @@ const water = (x, y) => `water_p${(((x % 4) + 4) % 4) + (((y % 4) + 4) % 4) * 4}
 function build() {
   const S = isoScene();
   // The ground: one piece per map tile, all floors (just above the quay's paving, which they leave open).
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) S.add(GP, `t_${x}_${y}`, x, y, 0, 1, 1, 0.01);
+  // (On the quay the piece goes under the Bilge's paving.)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) S.add(GP, `t_${x}_${y}`, x, y, 0, 1, 1, isQuay(x, y) ? -0.01 : 0.01);
   // Where people stand (a step tile at its middle); the quay is the Bilge's paving.
   for (const [k] of PZ) {
     const [x, y] = k.split(',').map(Number);
@@ -109,7 +110,10 @@ function backdrop(g, kit) {
     if (isQuay(x, y)) continue;
     if (seen(x, y, SEA)) kit.add(list, 'town', water(x, y), x, y, SEA, 1, 1, 0);
   }
-  for (const f of BACK) kit.add(list, GP, f, 60, 60, 0, 1, 1, 0.01);
+  for (const f of BACK) {
+    kit.add(list, GP, f, 60, 60, 0, 1, 1, 0.01);
+    kit.add(list, GP, `bq${f.slice(1)}`, -60, -60, 0, 1, 1, 0); // the quay's stone under its paving
+  }
   return list;
 }
 // The ground's off-map chunks (named by 128 px screen chunk; see iso-art/sheets/goatpath.mjs).

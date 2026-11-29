@@ -453,7 +453,10 @@ const M = (c, o) => { const m = mat(c, o); m.id = MID++; return m; };
 export function tagFor(x, y, z) {
   if (z < SEA - 0.005) return 'S';
   const tx = Math.floor(x), ty = Math.floor(y);
-  if (isQuay(tx, ty) && z > -0.03) return 'Q';
+  // The quay's top is the town's paving: past the map's edge it's left open for the backdrop's
+  // paving; on the map it stays in the tile's piece, which the scene draws under the paving
+  // (so no seam opens between the paving and the rock).
+  if (isQuay(tx, ty) && z > -0.03 && !inMap(tx, ty)) return 'Q';
   return `${tx},${ty}`;
 }
 
@@ -550,6 +553,7 @@ function groundMaterial(T) {
       if (z < SEA + 0.06 && vnoise(x * 18, y * 18, z * 30) > 0.45) c = mix(c, C('#e8eee8'), 0.75);
       return c;
     }
+    if (zone === Z.QUAY && nz > 0.8) return mix(C('#d8c6a4'), C('#cbb898'), n1); // under the town's paving
     if (zone === Z.QUAY) {
       // The quay's sea wall: dressed stone, wet toward the foot.
       const row = Math.floor((z + 1) * 3), off = row % 2 ? 0.25 : 0;
