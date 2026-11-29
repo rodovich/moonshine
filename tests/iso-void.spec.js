@@ -32,8 +32,7 @@ const ALLOWED = 0;
 // until then, so the tier stays green. When yours passes, Playwright reports
 // it as "expected to fail, but passed": take it off this list.
 const PENDING = new Set([
-  'cistern_court (dusk)', 'cistern_court (morning)', // the opening's builder
-  'hundred_steps', 'fountain_square', 'lamp_street', 'goat_path', 'harbor', 'crown', 'bilge', // Act 2's builder
+  'goat_path', // the art task's rebuild (Act 2's other outdoor maps are filled)
 ]);
 
 const only = process.env.VOID_MAPS ? process.env.VOID_MAPS.split(',') : null;
