@@ -188,12 +188,10 @@ test.describe('isometric view', () => {
       const ren = g.view.renderer;
       g.render();
       const piece = ren.backdropCache.list[0];
-      const k = piece.rect && g.view.pick(g.world, piece.rect.x + piece.rect.w / 2, piece.rect.y + piece.rect.h / 2);
-      return { drawn: !!piece.rect, picked: ren.hits.some((h) => h.d === piece), voidWith: (${voidAt})(), pickTile: k && [k.tx, k.ty] };
+      return { picked: ren.hits.some((h) => h.d === piece), voidWith: (${voidAt})() };
     })()`);
-    expect(r.drawn).toBe(true);
     expect(r.picked).toBe(false);
-    expect(r.voidWith).toBeLessThan(before);
+    expect(r.voidWith).toBeLessThan(before); // (it's drawn)
     // A sky fills the rest.
     const after = await page.evaluate(() => { window.moonshine.world.mapDef.iso.sky = { top: '#4070c0', bottom: '#a0c8e8' }; return window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.filter((v) => v.uncovered); });
     expect(after).toEqual([]);

@@ -132,6 +132,244 @@ function shadow() {
   return shadowImg;
 }
 
+// ---- Static layers -------------------------------------------------------
+
+// Pieces that never move (a map's floors, its standing pieces, its
+// backdrop), drawn into map-space tiles CHUNK px square, which each frame
+// copies to the screen: one drawImage per tile instead of one per piece. A
+// tile holds every piece that touches it, drawn in their order, so it's the
+// same picture as drawing them one by one. A tile with animated pieces
+// (water) has a canvas for each state of its animations (water's three
+// frames). After each frame, tiles just off screen and the coming states of
+// the ones on it are drawn ahead, a little at a time, so walking rarely
+// waits for one. Until every sheet has loaded, the layer isn't ready and
+// its pieces are drawn live.
+//
+// Entries are drawables, or items { d, strip } (a long piece drawn in
+// screen columns, each sorted on its own: here, in their order).
+const CHUNK = 256;
+// Drawing tiles ahead: until this long after the frame began (its spare
+// time, on a fast device), and at least PREFETCH_MIN_MS.
+const PREFETCH_UNTIL_MS = 10;
+const PREFETCH_MIN_MS = 1;
+const MAX_CANVASES = 256; // across all layers (256 KB each: 64 MB at most), oldest dropped first
+const canvasLru = new Map(); // canvas -> { tile, key }, in last-used order
+
+class StaticLayer {
+  constructor(renderer, list, { bleed = false, pickable = true } = {}) {
+    this.r = renderer;
+    this.list = list;
+    this.bleed = bleed; // floors (layer 0) bleed a pixel up and down underneath (seams)
+    this.pickable = pickable;
+    this.items = null;
+  }
+
+  // Each piece's frame and place in map px, and the tiles each touches;
+  // false until the art has loaded.
+  ready() {
+    if (this.items) return true;
+    for (const e of this.list) {
+      const sheet = isoSheet((e.d || e).s);
+      if (!sheet || !sheet.ready) return false;
+    }
+    const ox = this.r.ox;
+    this.items = [];
+    this.tiles = new Map();
+    for (const e of this.list) {
+      const d = e.d || e;
+      const strip = e.d ? e.strip || null : null;
+      const sheet = isoSheet(d.s);
+      const anim = sheet.m.anims && sheet.m.anims[d.f] ? d.f : null;
+      const f = sheet.frame(anim ? sheet.m.anims[d.f].frames[0] : d.f);
+      if (!f) continue; // (drawDrawable warns about it when drawn live)
+      const q = proj(d.x, d.y, d.z, ox);
+      const it = { e, d, strip, sheet, anim, f, qx: q.x, qy: q.y, topZ: d.z + (f.hpx || Math.max(0, f.ay - HH)) };
+      this.items.push(it);
+      const pad = anim ? 16 : 1; // (bleed; an animation's frames may differ a little in size)
+      let left = q.x - f.ax;
+      let right = left + f.img.width;
+      if (strip) { left = Math.max(left, q.x + strip[0]); right = Math.min(right, q.x + strip[1]); }
+      if (right <= left) continue;
+      const x0 = Math.floor((left - pad) / CHUNK);
+      const x1 = Math.floor((right + pad) / CHUNK);
+      const y0 = Math.floor((q.y - f.ay - pad) / CHUNK);
+      const y1 = Math.floor((q.y - f.ay + f.img.height + pad) / CHUNK);
+      for (let X = x0; X <= x1; X++) {
+        for (let Y = y0; Y <= y1; Y++) {
+          const k = `${X},${Y}`;
+          let t = this.tiles.get(k);
+          if (!t) this.tiles.set(k, (t = { X, Y, items: [], anims: [], canvases: new Map(), jobs: new Map() }));
+          t.items.push(it);
+          if (anim && !t.anims.some((a) => a.sheet === sheet && a.name === anim)) t.anims.push({ sheet, name: anim });
+        }
+      }
+    }
+    return true;
+  }
+
+  frameOf(it, ms) {
+    return it.anim ? it.sheet.frameAt(it.anim, ms) || it.f : it.f;
+  }
+
+  // A tile's state at ms: its animations' current frames ('' if none).
+  stateKey(t, ms) {
+    let k = '';
+    for (const a of t.anims) k += `${(a.sheet.frameAt(a.name, ms) || {}).name}|`;
+    return k;
+  }
+
+  // Draw item `it` at its frame for ms on g, with map px (x0, y0) at g's origin.
+  paint(g, it, ms, x0, y0, dy = 0) {
+    const f = this.frameOf(it, ms);
+    const x = Math.round(it.qx - f.ax) - x0;
+    const y = Math.round(it.qy - f.ay) - y0 + dy;
+    if (!it.strip) { g.drawImage(f.img, x, y); return; }
+    const sx0 = Math.max(0, Math.round(f.ax + it.strip[0]));
+    const sx1 = Math.min(f.img.width, Math.round(f.ax + it.strip[1]));
+    if (sx1 > sx0) g.drawImage(f.img, sx0, 0, sx1 - sx0, f.img.height, x + sx0, y, sx1 - sx0, f.img.height);
+  }
+
+  // Draw tile t's canvas for state `key` (at ms), a few pieces at a time
+  // until `deadline`, resuming where it left off; the canvas when finished,
+  // else null.
+  build(t, ms, key, deadline = Infinity) {
+    let job = t.jobs.get(key);
+    if (!job) {
+      const c = canvas(CHUNK, CHUNK);
+      // The bleed under all the floors first (two passes of the floors), then the pieces.
+      const steps = this.bleed ? [...t.items.filter((it) => it.d.layer === 0).flatMap((it) => [[it, -1], [it, 1]]), ...t.items.map((it) => [it, 0])] : t.items.map((it) => [it, 0]);
+      job = { c, g: c.getContext('2d'), steps, i: 0, ms };
+      t.jobs.set(key, job);
+    }
+    const x0 = t.X * CHUNK;
+    const y0 = t.Y * CHUNK;
+    while (job.i < job.steps.length) {
+      const end = Math.min(job.steps.length, job.i + 8);
+      for (; job.i < end; job.i++) this.paint(job.g, job.steps[job.i][0], job.ms, x0, y0, job.steps[job.i][1]);
+      if (job.i < job.steps.length && performance.now() > deadline) return null;
+    }
+    t.jobs.delete(key);
+    t.canvases.set(key, job.c);
+    return job.c;
+  }
+
+  // Tile t's canvas for ms, finished now if need be.
+  canvas(t, ms, key = this.stateKey(t, ms)) {
+    let c = t.canvases.get(key);
+    if (c === undefined) c = this.build(t, ms, key);
+    canvasLru.delete(c);
+    canvasLru.set(c, { t, key });
+    this.trim();
+    return c;
+  }
+
+  // Drop the least recently used canvases over the limit (drawn again if needed).
+  trim() {
+    while (canvasLru.size > MAX_CANVASES) {
+      const [old, o] = canvasLru.entries().next().value;
+      canvasLru.delete(old);
+      o.t.canvases.delete(o.key);
+    }
+  }
+
+  // The tiles over the screen, with `ring` more round it.
+  each(ring, fn) {
+    const cx = this.r.cx;
+    const cy = this.r.cy;
+    for (let X = Math.floor(cx / CHUNK) - ring; X * CHUNK < cx + ISO_W + ring * CHUNK; X++) {
+      for (let Y = Math.floor(cy / CHUNK) - ring; Y * CHUNK < cy + ISO_H + ring * CHUNK; Y++) {
+        const t = this.tiles.get(`${X},${Y}`);
+        if (t && fn(t) === false) return;
+      }
+    }
+  }
+
+  // Copy the tiles over the screen onto ctx.
+  blit(ctx, ms) {
+    const cx = this.r.cx;
+    const cy = this.r.cy;
+    this.each(0, (t) => {
+      ctx.drawImage(this.canvas(t, ms), t.X * CHUNK - cx, t.Y * CHUNK - cy);
+    });
+  }
+
+  // Each piece's rect on screen (d.rect, d.topZ), as drawing it live would set.
+  place(ms) {
+    const cx = this.r.cx;
+    const cy = this.r.cy;
+    for (const it of this.items) {
+      const f = this.frameOf(it, ms);
+      const x = Math.round(it.qx - f.ax) - cx;
+      const y = Math.round(it.qy - f.ay) - cy;
+      const d = it.d;
+      if (x > ISO_W || y > ISO_H || x + f.img.width < 0 || y + f.img.height < 0) { d.rect = null; continue; }
+      d.topZ = it.topZ;
+      d.rect = { anchorX: f.ax, x, y, w: f.img.width, h: f.img.height, img: f.img, flip: false, scale: 1 };
+    }
+  }
+
+  // Click targets for the pieces on screen, in order (but not `skip`'s entries).
+  hits(skip = null) {
+    for (const it of this.items) {
+      if (!it.d.rect || (skip && skip.has(it.e))) continue;
+      this.r.hits.push({ type: 'd', d: it.d, rect: it.d.rect, strip: it.strip });
+    }
+  }
+
+  // The whole layer: drawn live until ready, else copied, with its pieces'
+  // rects and click targets.
+  draw(ctx, ms) {
+    const r = this.r;
+    if (!this.ready()) {
+      if (this.bleed) for (const d of this.list) if (d.layer === 0) r.drawBleed(ctx, d, ms);
+      for (const d of this.list) r.drawDrawable(ctx, d, ms, false, null, this.pickable);
+      return;
+    }
+    this.blit(ctx, ms);
+    if (!this.pickable) return;
+    this.place(ms);
+    this.hits();
+  }
+
+  // Draw ahead until `deadline` (performance.now()): the tiles on screen and
+  // round it, and the coming states of their animations.
+  prefetch(ms, deadline) {
+    if (!this.items) return;
+    const soon = [100, 200, 300, 400, 500, 600];
+    const step = (t, at) => {
+      if (performance.now() > deadline) return false;
+      const key = this.stateKey(t, at);
+      if (t.canvases.has(key)) return true;
+      const c = this.build(t, at, key, deadline);
+      if (!c) return false;
+      canvasLru.set(c, { t, key });
+      this.trim();
+      return true;
+    };
+    const ahead = (t) => {
+      if (!step(t, ms)) return false;
+      if (t.anims.length) for (const dt of soon) if (!step(t, ms + dt)) return false;
+      return true;
+    };
+    // The tiles on screen first, then those round it nearest where the
+    // camera will be in half a second at its present speed.
+    const cx = this.r.cx;
+    const cy = this.r.cy;
+    const v = this.lastCam ? { x: cx - this.lastCam.x, y: cy - this.lastCam.y } : { x: 0, y: 0 };
+    this.lastCam = { x: cx, y: cy };
+    const px = cx + ISO_W / 2 + v.x * 30;
+    const py = cy + ISO_H / 2 + v.y * 30;
+    const on = [];
+    this.each(0, (t) => { on.push(t); });
+    const seen = new Set(on);
+    const near = [];
+    this.each(2, (t) => { if (!seen.has(t)) near.push(t); });
+    const dist = (t) => Math.hypot(t.X * CHUNK + CHUNK / 2 - px, t.Y * CHUNK + CHUNK / 2 - py);
+    near.sort((a, b) => dist(a) - dist(b));
+    for (const t of [...on, ...near.slice(0, 24)]) if (!ahead(t)) return;
+  }
+}
+
 // ---- The renderer --------------------------------------------------------
 
 export class IsoRenderer {
@@ -226,6 +464,7 @@ export class IsoRenderer {
   }
 
   draw(ctx, world) {
+    this.frameStart = performance.now();
     const iso = this.model(world);
     const ms = (world.tick * 1000) / 60;
     const [sx, sy] = world.effects.shakeOffset();
@@ -239,18 +478,89 @@ export class IsoRenderer {
     // a faded wall can tell where nothing is behind it.
     const bg = this.voidColor || (world.mapDef.background ? colorOf(world.mapDef.background) : '#000000');
     ctx.clearRect(0, 0, ISO_W, ISO_H);
-    const back = this.drawBackdrop(world, ms);
 
     // What to draw: cells, entities, slabs, each with a depth key.
-    const items = [];
     const ox = this.ox;
+    const cmp = (a, b) => a.key - b.key || a.order - b.order || this.screenY(world, a) - this.screenY(world, b);
     // Cull to cells whose diamond could reach the screen.
     const scene = this.sceneFor(world);
+    let sceneItems = [];
     if (scene) {
+      // Floors and decals on them (layer < 0.1) go down before anything
+      // stands on them, as a static layer (see StaticLayer).
+      if (!this.floorCache || this.floorCache.scene !== scene) {
+        const fkey = (d) => d.layer * 1e5 + d.x0 + d.fw - 1 + d.y0 + d.fd - 1;
+        const floors = scene.filter((d) => d.layer < 0.1).sort((a, b) => fkey(a) - fkey(b) || a.y - b.y);
+        this.floorCache = { scene, layer: new StaticLayer(this, floors, { bleed: true }) };
+      }
+      // The rest of the scene, sorted once per scene; each frame takes the
+      // pieces whose art (or cast shadow) reaches the screen.
+      if (!this.itemCache || this.itemCache.scene !== scene) {
+        this.itemCache = {
+          scene,
+          list: this.sceneItems(scene).sort(cmp),
+          boxes: null,
+          cells: iso.cells.filter((c) => this.netCells?.has(`${c.x},${c.y}`)),
+          props: iso.props.filter((p) => p.cells.some((c) => this.netCells?.has(`${c.x},${c.y}`))),
+        };
+        this.itemCache.standing = new StaticLayer(this, this.itemCache.list);
+      }
+      const ic = this.itemCache;
+      if (!ic.boxes) ic.boxes = this.itemBoxes(ic.list);
+      if (!ic.boxes) sceneItems = ic.list;
+      else {
+        const x0 = cx - 8;
+        const x1 = cx + ISO_W + 8;
+        const y0 = cy - 8;
+        const y1 = cy + ISO_H + 8;
+        for (let i = 0; i < ic.list.length; i++) {
+          const b = ic.boxes[i];
+          if (!b || (b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1)) sceneItems.push(ic.list[i]);
+        }
+      }
+    }
+    const items = [];
+    for (const c of scene ? this.itemCache.cells : iso.cells) {
+      const T = this.top(c);
+      if (T == null) continue;
+      const p = proj(c.x, c.y, T, ox);
+      if (p.x + HW < cx - TW || p.x - HW > cx + ISO_W + TW) continue;
+      if (p.y > cy + ISO_H + 200 || p.y + TH + 400 < cy) continue;
+      items.push({ type: 'cell', key: c.x + c.y, order: 0, c, T });
+      if (c.over && c.kind !== 'block') items.push({ type: 'slab', key: c.x + c.y, order: 2, c });
+    }
+    for (const pr of scene ? this.itemCache.props : iso.props) items.push({ type: 'prop', key: pr.x1 + pr.y1, order: 1, pr });
+    const p = world.player;
+    for (const e of world.entities) {
+      if (!e.visible) continue;
+      const k1 = e.x + e.w - 1 + e.y + e.h - 1;
+      const k0 = e.fromX + e.w - 1 + e.fromY + e.h - 1;
+      items.push({ type: 'ent', key: Math.max(k0, k1), order: e.layer === 'ground' ? -0.5 : 1.5, e });
+    }
+    for (const fx of world.ambient.effects) {
+      items.push({ type: 'fx', key: Math.floor(fx.x / TILE) + Math.floor(fx.y / TILE), order: fx.layer === 'ground' ? -0.4 : 1.5, fx });
+    }
+    items.sort(cmp);
+    // The scene's pieces first on ties, as one stable sort of them all would put them.
+    const merged = [];
+    let i = 0;
+    let j = 0;
+    while (i < sceneItems.length || j < items.length) {
+      if (j >= items.length || (i < sceneItems.length && cmp(sceneItems[i], items[j]) <= 0)) merged.push(sceneItems[i++]);
+      else merged.push(items[j++]);
+    }
+    items.length = 0;
+    items.push(...merged);
+    this.drawItems(ctx, world, items, scene, ms, bg);
+  }
+
+  // A scene's standing pieces (layer 0.1 and up) as items with depth keys.
+  sceneItems(scene) {
+    const items = [];
+    {
       for (const d of scene) {
         const k = d.x0 + d.fw - 1 + d.y0 + d.fd - 1;
-        // Floors and decals on them (layer < 0.1) go down before anything stands on them.
-        if (d.layer < 0.1) { items.push({ type: 'd', key: -1e6 + d.layer * 1e5 + k, order: 0, d }); continue; }
+        if (d.layer < 0.1) continue;
         // Pieces up to two tiles long sort whole by their front corner (a pent
         // roof's eave then stays over the wall beside it).
         if (Math.max(d.fw, d.fd) < 3) { items.push({ type: 'd', key: k, order: d.layer, d }); continue; }
@@ -280,28 +590,41 @@ export class IsoRenderer {
         }
       }
     }
-    for (const c of scene ? iso.cells.filter((c) => this.netCells?.has(`${c.x},${c.y}`)) : iso.cells) {
-      const T = this.top(c);
-      if (T == null) continue;
-      const p = proj(c.x, c.y, T, ox);
-      if (p.x + HW < cx - TW || p.x - HW > cx + ISO_W + TW) continue;
-      if (p.y > cy + ISO_H + 200 || p.y + TH + 400 < cy) continue;
-      items.push({ type: 'cell', key: c.x + c.y, order: 0, c, T });
-      if (c.over && c.kind !== 'block') items.push({ type: 'slab', key: c.x + c.y, order: 2, c });
-    }
-    for (const pr of scene ? iso.props.filter((p) => p.cells.some((c) => this.netCells?.has(`${c.x},${c.y}`))) : iso.props) items.push({ type: 'prop', key: pr.x1 + pr.y1, order: 1, pr });
-    const p = world.player;
-    for (const e of world.entities) {
-      if (!e.visible) continue;
-      const k1 = e.x + e.w - 1 + e.y + e.h - 1;
-      const k0 = e.fromX + e.w - 1 + e.fromY + e.h - 1;
-      items.push({ type: 'ent', key: Math.max(k0, k1), order: e.layer === 'ground' ? -0.5 : 1.5, e });
-    }
-    for (const fx of world.ambient.effects) {
-      items.push({ type: 'fx', key: Math.floor(fx.x / TILE) + Math.floor(fx.y / TILE), order: fx.layer === 'ground' ? -0.4 : 1.5, fx });
-    }
-    items.sort((a, b) => a.key - b.key || a.order - b.order || this.screenY(world, a) - this.screenY(world, b));
+    return items;
+  }
 
+  // Each item's reach in map px [x0, y0, x1, y1] (its frame and cast shadow;
+  // an animation's first frame, with room to spare), or null until the art
+  // has loaded.
+  itemBoxes(list) {
+    const ox = this.ox;
+    const boxes = [];
+    for (const it of list) {
+      const d = it.d;
+      const sheet = isoSheet(d.s);
+      if (!sheet || !sheet.ready) return null;
+      const a = sheet.m.anims && sheet.m.anims[d.f];
+      const f = sheet.frame(a ? a.frames[0] : d.f);
+      if (!f) { boxes.push(null); continue; }
+      const q = proj(d.x, d.y, d.z, ox);
+      const pad = a ? 32 : 0;
+      let b = [q.x - f.ax - pad, q.y - f.ay - pad, q.x - f.ax + f.img.width + pad, q.y - f.ay + f.img.height + pad];
+      const sh = sheet.frame(`${f.name}.shadow`);
+      if (sh) b = [Math.min(b[0], q.x - sh.ax), Math.min(b[1], q.y - sh.ay), Math.max(b[2], q.x - sh.ax + sh.img.width), Math.max(b[3], q.y - sh.ay + sh.img.height)];
+      boxes.push(b);
+    }
+    return boxes;
+  }
+
+  drawItems(ctx, world, items, scene, ms, bg) {
+    const p = world.player;
+    // The scene's standing pieces come from their static layer, except where
+    // something moves or fades in front of or behind them (see below). Not
+    // while the converter draws some of the map (a later act's change) or
+    // the art is loading.
+    const standing = scene && this.itemCache.standing;
+    const cached = !!standing && standing.ready() && !items.some((it) => it.type === 'cell' || it.type === 'slab' || it.type === 'prop');
+    if (cached) standing.place(ms);
     // Cut-away: blocks and slabs in front of Cheryl that cover her are drawn
     // low (or not at all), as the era's games did with walls.
     const pr = this.entityRect(world, p);
@@ -340,19 +663,51 @@ export class IsoRenderer {
     const ghosts = new Set(); // ...and the ones something in front hides
     let hidden = false;
     let drawnPlayer = false;
-    let shadowsDone = !scene;
-    // Floors bleed a pixel up and down under everything, so the soft edges
-    // where two floor tiles meet don't let the void show through as a seam.
-    for (const it of items) if (it.type === 'd' && it.d.layer === 0 && !it.strip) this.drawBleed(ctx, it.d, ms);
-    for (const it of items) {
-      // Every cast shadow goes down after the floors and before anything
-      // stands on them, so no floor tile paints over one.
-      if (!shadowsDone && !(it.type === 'd' && it.d.layer < 0.1)) {
-        this.drawShadows(ctx, world, items, ms, cut);
-        shadowsDone = true;
+    // The floors (bleeding a pixel up and down under everything, so the soft
+    // edges where two floor tiles meet don't let the void show through as a
+    // seam), then every cast shadow, before anything stands on them, so no
+    // floor tile paints over one.
+    if (scene) {
+      this.floorCache.layer.draw(ctx, ms);
+      this.drawShadows(ctx, world, items, ms, cut);
+    }
+    // Live areas: round every character and effect, and every faded piece.
+    // Elsewhere the standing pieces are copied from their layer; inside,
+    // everything is drawn as it always was, piece by piece in order.
+    let live = null;
+    if (cached) {
+      standing.hits(cut);
+      const rects = [];
+      for (const it of items) {
+        if (it.type === 'ent') rects.push(this.entityPlace(world, it.e));
+        else if (it.type === 'fx') rects.push(this.fxPlace(world, it.fx));
+        else if (cut.has(it) && it.d.rect) rects.push(stripRect(it.d.rect, it.strip));
       }
+      live = disjointRects(rects, 2);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, ISO_W, ISO_H);
+      for (const r of live) ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.clip('evenodd');
+      standing.blit(ctx, ms);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      for (const r of live) ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.clip();
+    }
+    const inLive = (r) => {
+      for (const l of live) if (overlap(r, l)) return true;
+      return false;
+    };
+    for (const it of items) {
       if (it.type === 'd') {
-        this.drawDrawable(ctx, it.d, ms, cut.has(it), it.strip);
+        if (!cached) this.drawDrawable(ctx, it.d, ms, cut.has(it), it.strip);
+        else if (it.d.rect && inLive(stripRect(it.d.rect, it.strip))) {
+          const rect = it.d.rect;
+          this.drawDrawable(ctx, it.d, ms, cut.has(it), it.strip, false);
+          if (!it.d.rect) it.d.rect = rect; // (placed by the layer)
+        }
         // Something to click (the movers' crowbar) hidden behind this piece shows through it.
         if (it.d.layer >= 0.1 && it.d.rect) {
           for (const e of drawnThings) {
@@ -377,49 +732,48 @@ export class IsoRenderer {
         else if (drawnPlayer && body && it.e.isoRect && overlap(it.e.isoRect, body)) hidden = true;
       }
     }
+    if (cached) ctx.restore();
     this.drawMarker(ctx, world);
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
     for (const e of ghosts) this.drawGhost(ctx, e);
-    // Under everything: the sky and backdrop, then the void.
+    // Under everything (so a faded wall in front of them is solid there, like
+    // over the void): the backdrop, far scenery, and sky, then the void.
     ctx.save();
     ctx.globalCompositeOperation = 'destination-over';
-    if (back) ctx.drawImage(back, 0, 0);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, ISO_W, ISO_H);
+    const sky = this.drawUnder(ctx, world, ms);
+    if (!sky) {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, ISO_W, ISO_H);
+    }
     ctx.restore();
+    // Draw ahead what the next frames will need, in a little of this one's time.
+    const deadline = Math.max(this.frameStart + PREFETCH_UNTIL_MS, performance.now() + PREFETCH_MIN_MS);
+    if (scene) this.floorCache.layer.prefetch(ms, deadline);
+    if (this.backdropCache && this.backdropCache.iso === world.mapDef.iso) this.backdropCache.layer.prefetch(ms, deadline);
   }
 
   // Behind everything: the map's sky (iso.sky: a color, or [top, bottom]
-  // colors down the screen) and its backdrop (iso.backdrop: (g, kit) =>
-  // drawables, like a scene's, often beyond the map's edges: the town below,
-  // the open sea). Backdrop pieces don't take clicks or move the camera's bounds.
-  // Drawn on a layer of its own, which goes under the scene at the end (so a
-  // faded wall in front of the sky is solid there, like over the void).
-  // Returns the layer, or null if the map has none of these.
-  drawBackdrop(world, ms) {
+  // colors down the screen), far scenery (iso.far), and its backdrop
+  // (iso.backdrop: (g, kit) => drawables, like a scene's, often beyond the
+  // map's edges: the town below, the open sea). Backdrop pieces don't take
+  // clicks or move the camera's bounds. Drawn under what's on ctx
+  // (destination-over), front to back. Returns whether a sky covered it all.
+  drawUnder(ctx, world, ms) {
     const iso = world.mapDef.iso;
-    if (!iso || !(iso.sky || iso.far || iso.backdrop)) return null;
-    if (!this.backLayer) this.backLayer = canvas(ISO_W, ISO_H);
-    const ctx = this.backLayer.getContext('2d');
-    ctx.clearRect(0, 0, ISO_W, ISO_H);
-    this.drawBackdropOn(ctx, world, ms);
-    return this.backLayer;
-  }
-
-  drawBackdropOn(ctx, world, ms) {
-    const iso = world.mapDef.iso;
-    let sky = iso.sky;
-    if (typeof sky === 'function') sky = safeCall(sky, world.api);
-    if (sky && !Array.isArray(sky) && typeof sky === 'object') sky = [sky.top, sky.bottom].filter(Boolean);
-    if (sky && this.skyColor) sky = this.skyColor; // (the survey finding where the sky shows)
-    if (sky) {
-      if (Array.isArray(sky)) {
-        const gr = ctx.createLinearGradient(0, 0, 0, ISO_H);
-        sky.forEach((c, i) => gr.addColorStop(sky.length > 1 ? i / (sky.length - 1) : 0, colorOf(c)));
-        ctx.fillStyle = gr;
-      } else ctx.fillStyle = colorOf(sky);
-      ctx.fillRect(0, 0, ISO_W, ISO_H);
+    if (!iso) return false;
+    if (iso.backdrop) {
+      const key = JSON.stringify(world.state.flags);
+      if (!this.backdropCache || this.backdropCache.iso !== iso || this.backdropCache.key !== key) {
+        const list = (safeCall(iso.backdrop, world.api, sceneKit()) || []).map((d) => {
+          const fw = d.fw || 1;
+          const fd = d.fd || 1;
+          return { ...d, fw, fd, x0: Math.round(d.x - fw / 2), y0: Math.round(d.y - fd / 2), z: d.z || 0, layer: d.layer ?? 1 };
+        });
+        list.sort((a, b) => a.x0 + a.fw + a.y0 + a.fd - (b.x0 + b.fw + b.y0 + b.fd) || a.layer - b.layer);
+        this.backdropCache = { iso, key, list, layer: new StaticLayer(this, list, { pickable: false }) };
+      }
+      this.backdropCache.layer.draw(ctx, ms);
     }
     // Far scenery (a skyline, a headland): frames placed on the screen,
     // { s, f, x, y, parallax }. (x, y) is where the frame's anchor sits on
@@ -428,28 +782,26 @@ export class IsoRenderer {
     // camera's x and y are 0).
     let far = iso.far;
     if (typeof far === 'function') far = safeCall(far, world.api);
-    for (const d of far || []) {
+    for (const d of [...(far || [])].reverse()) {
       const sheet = isoSheet(d.s);
       const f = sheet && sheet.ready && (sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f));
       if (!f) continue;
       const k = d.parallax ?? 0;
       drawAnchored(ctx, f, Math.round((d.x ?? ISO_W / 2) - this.cx * k), Math.round((d.y ?? ISO_H / 2) - this.cy * k));
     }
-    if (!iso.backdrop) return;
-    const key = JSON.stringify(world.state.flags);
-    if (!this.backdropCache || this.backdropCache.iso !== iso || this.backdropCache.key !== key) {
-      const list = (safeCall(iso.backdrop, world.api, sceneKit()) || []).map((d) => {
-        const fw = d.fw || 1;
-        const fd = d.fd || 1;
-        return { ...d, fw, fd, x0: Math.round(d.x - fw / 2), y0: Math.round(d.y - fd / 2), z: d.z || 0, layer: d.layer ?? 1 };
-      });
-      list.sort((a, b) => a.x0 + a.fw + a.y0 + a.fd - (b.x0 + b.fw + b.y0 + b.fd) || a.layer - b.layer);
-      this.backdropCache = { iso, key, list };
-    }
-    for (const d of this.backdropCache.list) {
-      const sheet = isoSheet(d.s);
-      if (sheet && sheet.ready) this.drawDrawable(ctx, d, ms, false, null, false);
-    }
+    let sky = iso.sky;
+    if (typeof sky === 'function') sky = safeCall(sky, world.api);
+    if (sky && !Array.isArray(sky) && typeof sky === 'object') sky = [sky.top, sky.bottom].filter(Boolean);
+    if (sky && this.skyColor) sky = this.skyColor; // (the survey finding where the sky shows)
+    if (!sky) return false;
+    if (Array.isArray(sky)) {
+      const gr = ctx.createLinearGradient(0, 0, 0, ISO_H);
+      sky.forEach((c, i) => gr.addColorStop(sky.length > 1 ? i / (sky.length - 1) : 0, colorOf(c)));
+      ctx.fillStyle = gr;
+    } else ctx.fillStyle = colorOf(sky);
+    ctx.fillRect(0, 0, ISO_W, ISO_H);
+    // (A sky with a see-through color still lets the void show.)
+    return !(typeof sky === 'string' && /^#[0-9a-f]{8}$|rgba|transparent/i.test(colorOf(sky)));
   }
 
   screenY(world, it) {
@@ -646,6 +998,13 @@ export class IsoRenderer {
     const q = proj(d.x, d.y, d.z, this.ox);
     const x = q.x - this.cx;
     const y = q.y - this.cy;
+    // Off screen: nothing to draw or click.
+    const rx = Math.round(x - f.ax);
+    const ry = Math.round(y - f.ay);
+    if (rx > ISO_W || ry > ISO_H || rx + f.img.width < 0 || ry + f.img.height < 0) {
+      d.rect = null;
+      return;
+    }
     const paint = () => {
       if (strip) {
         // One screen column of it: image x from the anchor's column.
@@ -814,6 +1173,43 @@ export class IsoRenderer {
     ctx.restore();
     e.isoRect = { x, y, w, h, img: f.img, flip: f.flip, scale };
     this.hits.push({ type: 'ent', e, rect: e.isoRect });
+  }
+
+  // Where drawEntity will draw e this frame (its sprite, and the stand-in's
+  // shadow), as a screen rect, or null if it draws nothing. Mirrors drawEntity.
+  entityPlace(world, e) {
+    if (e.def.iso === false || !e.visible) return null;
+    const b = this.entityBase(world, e);
+    let f = !this.hidden.has(e.id) ? isoFrameFor(e) : null;
+    let scale = 1;
+    let drop = 0;
+    let r = null;
+    if (!f) {
+      if (this.hidden.has(e.id)) return null;
+      if (e.directional && e.def.shadow !== false) r = { x: Math.round(b.x - 14), y: Math.round(b.y - 6), w: 28, h: 12 };
+      const sf = e.art && e.currentFrame();
+      if (!sf || !sf.img) return r;
+      f = { img: sf.img, flip: sf.flip, ax: sf.img.width / 2, ay: sf.img.height };
+      scale = SPRITE_SCALE;
+      drop = e.directional ? 6 : (e.h * TH) / 4;
+    } else if (f.shadow && e.def.shadow !== false && !this.sceneCache?.list) {
+      r = { x: Math.round(b.x - f.shadow.ax), y: Math.round(b.y - f.shadow.ay), w: f.shadow.img.width, h: f.shadow.img.height };
+    }
+    const w = f.img.width * scale;
+    const h = f.img.height * scale;
+    const s = { x: Math.round(b.x - (f.flip ? f.img.width - f.ax : f.ax) * scale), y: Math.round(b.y - f.ay * scale + drop), w, h };
+    return r ? unionRect(r, s) : s;
+  }
+
+  // Where drawFx will draw fx, as a screen rect, or null. Mirrors drawFx.
+  fxPlace(world, fx) {
+    const ms = fx.t * (1000 / 60);
+    const q = this.worldToMap(world, fx.x + fx.offset[0], fx.y + fx.offset[1] + (fx.lift || 0) * TILE);
+    const art = isoFrameForSheet(fx.art.sheet, fx.frame, ms);
+    if (art) return { x: Math.round(q.x - this.cx - art.ax), y: Math.round(q.y - (fx.z || 0) - this.cy - art.ay), w: art.img.width, h: art.img.height };
+    const img = fx.art.frameAt(fx.frame, ms);
+    if (!img) return null;
+    return { x: Math.round(q.x - img.width - this.cx), y: Math.round(q.y - img.height - this.cy), w: img.width * 2, h: img.height * 2 };
   }
 
   drawGhost(ctx, e) {
@@ -1003,6 +1399,31 @@ function stripRect(r, strip) {
 
 function overlap(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+function unionRect(a, b) {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
+// Rects grown by `m` px and merged until none overlap (so an even-odd clip of
+// the screen with them cuts them all out).
+function disjointRects(rects, m) {
+  let out = rects.filter(Boolean).map((r) => ({ x: Math.floor(r.x - m), y: Math.floor(r.y - m), w: Math.ceil(r.w + 2 * m), h: Math.ceil(r.h + 2 * m) }));
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < out.length && !merged; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        if (!overlap(out[i], out[j])) continue;
+        out[i] = unionRect(out[i], out[j]);
+        out.splice(j, 1);
+        merged = true;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 function hitRect(r, x, y) {

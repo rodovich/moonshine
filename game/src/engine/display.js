@@ -124,8 +124,15 @@ export class Display {
   present(wave, overlay = null, dialog = null) {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
+    // The bars round the frame (the frame itself is opaque and covers the rest;
+    // filling the whole device canvas every frame cost a phone millions of pixels).
     ctx.fillStyle = this.letterbox;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
+    ctx.fillRect(0, 0, cw, this.oy);
+    ctx.fillRect(0, this.oy + this.drawH, cw, ch - this.oy - this.drawH);
+    ctx.fillRect(0, this.oy, this.ox, this.drawH);
+    ctx.fillRect(this.ox + this.drawW, this.oy, cw - this.ox - this.drawW, this.drawH);
     if (wave && wave.amp > 0) {
       // Per-scanline horizontal offset, like SNES HDMA wobble.
       const p = this.pctx;
@@ -133,6 +140,7 @@ export class Display {
       const H = this.height;
       const k = H / HEIGHT; // the wave is in SNES pixels; scale it to this buffer
       p.clearRect(0, 0, W, H);
+      ctx.fillRect(this.ox, this.oy, this.drawW, this.drawH); // (the shifted rows leave the edges clear)
       for (let y = 0; y < H; y++) {
         const off = Math.round(Math.sin((y / k) * wave.freq + wave.phase) * wave.amp * k);
         p.drawImage(this.buffer, 0, y, W, 1, off, y, W, 1);
