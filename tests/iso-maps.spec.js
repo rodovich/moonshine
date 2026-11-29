@@ -8,7 +8,7 @@ import { boot } from './helpers.js';
 mkdirSync('tests/screenshots/iso-maps', { recursive: true });
 
 test('every map renders in the isometric view, and clicks pick its tiles', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'one browser is enough for the survey');
+  test.skip(info.project.name !== 'iso', 'one browser is enough for the survey (the iso project)');
   test.setTimeout(240000);
   const errors = await boot(page, '?view=iso&map=cistern_court&seed=3');
   await page.waitForTimeout(500);
