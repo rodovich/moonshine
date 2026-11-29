@@ -230,7 +230,16 @@ export class IsoView {
     const mk = () => { const c = document.createElement('canvas'); c.width = ISO_W; c.height = ISO_H; return c.getContext('2d', { willReadFrequently: true }); };
     const a = mk();
     const b = mk();
-    const draw = (ctx, color) => { r.voidColor = color; r.draw(ctx, world); };
+    const c = mk();
+    const draw = (ctx, color, sky = null) => { r.voidColor = color; r.skyColor = sky; r.draw(ctx, world); };
+    const differ = (u, v, i) => Math.abs(u[i] - v[i]) > 8 || Math.abs(u[i + 1] - v[i + 1]) > 8 || Math.abs(u[i + 2] - v[i + 2]) > 8;
+    const grow = (box, px, py) => {
+      box[0] = Math.min(box[0], px); box[1] = Math.min(box[1], py);
+      box[2] = Math.max(box[2], px); box[3] = Math.max(box[3], py);
+    };
+    // Walkable tiles (all of them, reachable or not): the sky never shows below a street.
+    const streets = [];
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (!m.solid(x, y)) streets.push([x, y]);
     const views = new Map();
     try {
       for (const [x, y] of queue) {
@@ -245,35 +254,52 @@ export class IsoView {
         const db = b.getImageData(0, 0, ISO_W, ISO_H).data;
         let n = 0;
         const box = [ISO_W, ISO_H, -1, -1]; // where on screen (x0, y0, x1, y1)
-        for (let i = 0; i < da.length; i += 4) {
-          if (Math.abs(da[i + 1] - db[i + 1]) <= 8 && Math.abs(da[i] - db[i]) <= 8) continue;
-          n++;
-          const px = (i / 4) % ISO_W;
-          const py = Math.floor(i / 4 / ISO_W);
-          box[0] = Math.min(box[0], px); box[1] = Math.min(box[1], py);
-          box[2] = Math.max(box[2], px); box[3] = Math.max(box[3], py);
+        for (let i = 0; i < da.length; i += 4) if (differ(da, db, i)) { n++; grow(box, (i / 4) % ISO_W, Math.floor(i / 4 / ISO_W)); }
+        // The sky below a street: a sky pixel with a walkable floor higher
+        // up the screen in its column (holes in the island, not the sky
+        // above the skyline).
+        let low = 0;
+        const lowBox = [ISO_W, ISO_H, -1, -1];
+        if (world.mapDef.iso && world.mapDef.iso.sky) {
+          const top = new Array(ISO_W).fill(Infinity); // the highest street in each column
+          for (const [sx, sy] of streets) {
+            const q = this.tileCenter(world, sx, sy);
+            if (q.y < -16 || q.y > ISO_H + 16) continue;
+            for (let px = Math.max(0, Math.round(q.x) - 24); px <= Math.min(ISO_W - 1, Math.round(q.x) + 24); px++) top[px] = Math.min(top[px], q.y);
+          }
+          draw(c, '#ff00ff', '#00ff00');
+          const dc = c.getImageData(0, 0, ISO_W, ISO_H).data;
+          for (let i = 0; i < da.length; i += 4) {
+            const px = (i / 4) % ISO_W;
+            const py = Math.floor(i / 4 / ISO_W);
+            if (py > top[px] + 4 && differ(da, dc, i)) { low++; grow(lowBox, px, py); }
+          }
         }
         const key = `${world.cam.x},${world.cam.y}`;
-        const v = views.get(key) || { cam: { ...world.cam }, tiles: [], uncovered: 0, box: null, at: null };
+        const v = views.get(key) || { cam: { ...world.cam }, tiles: [], uncovered: 0, box: null, skyLow: 0, skyBox: null, at: null, score: 0 };
         v.tiles.push(`${x},${y}`);
-        if (n > v.uncovered) { v.uncovered = n; v.at = [x, y]; v.box = box; }
+        if (n > v.uncovered) { v.uncovered = n; v.box = box; }
+        if (low > v.skyLow) { v.skyLow = low; v.skyBox = lowBox; }
+        if (n + low > v.score) { v.score = n + low; v.at = [x, y]; }
         views.set(key, v);
       }
-      // The worst views, and the least bad (small gaps show best there).
-      const showing = [...views.values()].filter((v) => v.uncovered > 0).sort((u, v) => v.uncovered - u.uncovered);
+      // The worst views, and the least bad (small gaps show best there),
+      // with the void in magenta and the sky in green.
+      const showing = [...views.values()].filter((v) => v.score > 0).sort((u, v) => v.score - u.score);
       const chosen = showing.length > shots ? [...showing.slice(0, shots), showing[showing.length - 1]] : showing;
       const worst = chosen.map((v) => {
         [p.x, p.y] = v.at;
         p.fromX = p.x;
         p.fromY = p.y;
         world.snapCamera();
-        draw(a, '#ff00ff');
-        draw(a, '#ff00ff');
-        return { x: p.x, y: p.y, uncovered: v.uncovered, png: a.canvas.toDataURL('image/png') };
+        draw(a, '#ff00ff', '#00ff00');
+        draw(a, '#ff00ff', '#00ff00');
+        return { x: p.x, y: p.y, uncovered: v.uncovered, skyLow: v.skyLow, png: a.canvas.toDataURL('image/png') };
       });
-      return { tiles: queue.length, views: [...views.values()].map(({ at, ...v }) => v), worst };
+      return { tiles: queue.length, views: [...views.values()].map(({ at, score, ...v }) => v), worst };
     } finally {
       r.voidColor = null;
+      r.skyColor = null;
       Object.assign(p, { x: saved.x, y: saved.y, fromX: saved.fromX, fromY: saved.fromY });
       world.cam = saved.cam;
       world.camF = saved.camF;
