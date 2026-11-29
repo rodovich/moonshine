@@ -40,7 +40,7 @@ try {
           if (h.type === 'd' && h.d.layer >= 0.1) {
             let over = false;
             for (let y = h.d.y0; y < h.d.y0 + h.d.fd; y++) for (let x = h.d.x0; x < h.d.x0 + h.d.fw; x++) if (inFoot(x, y)) over = true;
-            if (over) rects.push(['d:' + h.d.f, h.rect]);
+            if (over || h.d.pick === id) rects.push(['d:' + h.d.f, h.rect]);
           } else if (h.type === 'ent' && h.e === e) rects.push(['sprite', h.rect]);
         }
         let hits = 0, other = {}, samples = 0;
