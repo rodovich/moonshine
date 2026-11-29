@@ -48,9 +48,9 @@ const PZ = pathHeights();
 // rock at the height of the nearest path (ties go to the higher), so the
 // hillside follows the path and the cliffs stand between neighboring legs.
 const PATH_TILES = [...PZ].map(([k, z]) => { const [x, y] = k.split(',').map(Number); return [x, y, z - (stepRect(x, y) ? 40 : 0)]; });
-// Past the map's east edge the hill goes on up, 40 px a tile (EAST tiles of it drawn, so
-// the screen there isn't black); at the bottom, the Bilge's quay goes on at 0.
-const EAST = 4;
+// Past the map's east edge the hill goes on: up two steps of 40 px, then level, EAST tiles
+// of it drawn so the screen there isn't black; at the bottom, the Bilge's quay goes on at 0.
+const EAST = 10;
 // West and south of the map, the sea, WEST tiles of it and SOUTH rows. In this view the west
 // side is behind the cliff, so the sea is drawn only from SEA_FROM down, where the path is
 // near the water and the sea reads (the cave at the waterline is the climb's goal); above
@@ -59,7 +59,7 @@ const WEST = 6, SOUTH = 3, SEA_FROM = 26;
 const QUAY = (x, y) => y >= 39 && y < H && x >= 9;
 function heightAt(x, y) {
   if (y >= H) return SEA;
-  if (x >= W) return y >= 39 ? 0 : heightAt(W - 1, y) + 40 * (x - W + 1);
+  if (x >= W) return y >= 39 ? 0 : heightAt(W - 1, y) + 40 * Math.min(2, x - W + 1); // rising, then level
   if (PZ.has(`${x},${y}`)) {
     const s = stepRect(x, y);
     return s ? PZ.get(`${x},${y}`) - 40 : PZ.get(`${x},${y}`); // a step tile's low edge
@@ -80,19 +80,12 @@ function build() {
   for (let y = 0; y < H + SOUTH; y++) for (let x = -WEST; x < W + EAST; x++) {
     const z = heightAt(x, y);
     const below = heightAt(x, y + 1);
-    const east = x + 1 < W + EAST ? heightAt(x + 1, y) : z; // the last drawn column: no face
-    // Rock courses, each a crag variant picked by position so the face doesn't repeat tile by tile.
-    const courses = (to, f) => Array.from({ length: Math.max(0, Math.ceil((z - to) / 40)) }, (_, i) => [[f, `${f}_1`, `${f}_2`][(x * 7 + y * 13 + i * 5) % 3], 40]);
+    const east = x + 1 < W + EAST ? heightAt(x + 1, y) : SEA; // the last drawn column: a face down out of sight
     if (z === SEA) { S.add('town', 'water', x, y, SEA, 1, 1, 0); continue; }
     const step = isPath(x, y) && stepRect(x, y);
     const top = step ? PZ.get(`${x},${y}`) : z;
-    const south = courses(below, 'cliff_s');
-    const eastFaces = courses(east, 'cliff_e');
-    // The rock under the tile, faced where it's higher than its neighbors.
-    if (south.length || eastFaces.length) {
-      S.column(x, y, z - south.length * 40, south, [], null, H2);
-      if (eastFaces.length) S.column(x, y, z - eastFaces.length * 40, [], eastFaces, null, H2);
-    }
+    // The rock under the tile, faced where it's higher than its neighbors (crags from the kit).
+    S.cliff(x, y, z, { south: below < z ? below : null, east: east < z ? east : null, lip: !isPath(x, y) });
     if (step) {
       S.add(H2, 'path_steps', x, y, top - 40, 1, 1, 0.3);
     } else if (x >= W && QUAY(x, y)) {
@@ -100,8 +93,12 @@ function build() {
     } else if (isPath(x, y)) {
       if (QUAY(x, y)) S.floor(x, y, 1, 1, { z, kind: 'pave' });
       else S.add(H2, hash(x, y, 3) < 0.12 ? 'path_c' : hash(x, y, 4) < 0.5 ? 'path_a' : 'path_b', x, y, z, 1, 1, 0);
+      // A worn, pebbly edge where the path meets rock.
+      if (!QUAY(x, y)) for (const [d, nx, ny] of [['n', x, y - 1], ['s', x, y + 1], ['e', x + 1, y], ['w', x - 1, y]]) {
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H && !isPath(nx, ny)) S.add(H2, `path_edge_${d}`, x, y, z, 1, 1, 0.02);
+      }
     } else {
-      S.add(H2, 'rock_shelf', x, y, z, 1, 1, 0);
+      S.add(H2, ['rock_top', 'rock_top_1', 'rock_top_2'][Math.floor(hash(x, y, 9) * 3)], x, y, z, 1, 1, 0);
       // Gorse and thyme on the rock, here and there (not where the shack and jugs stand).
       const r = hash(x, y, 7);
       const yard = x >= 2 && x <= 8 && y >= 12 && y <= 15;
