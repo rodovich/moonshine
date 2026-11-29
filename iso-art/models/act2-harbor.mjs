@@ -501,7 +501,32 @@ export function waterStairs(part = 'top', { t = 0 } = {}) {
 // ---------------------------------------------------------------------------
 // The Goat Path
 
-const earthTones = ['#9a6c52', '#a6785a', '#8a624c'];
+// The walkable path: warm, dark, packed terra rossa, well apart from the pale cool rock (rock_top,
+// rock_shelf) so the way reads at a glance.
+const earthTones = ['#84523a', '#90583e', '#784832'];
+
+/**
+ * The worn edge of the path where it meets rock (an overlay on a path tile, h0): pebbles,
+ * limestone grit and a few dry tufts along the tile's edge toward dir ('n' −y, 'e' +x, 's' +y,
+ * 'w' −x). Only the pebbles and tufts are drawn; the path shows between them.
+ */
+export function pathEdge(dir = 'n', { seed = 1 } = {}) {
+  const R = rng(seed * 13 + { n: 1, e: 2, s: 3, w: 4 }[dir]);
+  const parts = [];
+  const peb = [mat('#c4bcac', { tag: 'floor', spec: 0.06 }), mat('#a89c88', { tag: 'floor', spec: 0.06 }), mat('#9a7a62', { tag: 'floor', spec: 0.05 }), mat('#d0cabc', { tag: 'floor', spec: 0.08 })];
+  const tuft = mat('#8a8a50', { tag: 'floor', spec: 0.02 });
+  const at = (a, d) => (dir === 'n' ? [a, -0.5 + d] : dir === 's' ? [a, 0.5 - d] : dir === 'e' ? [0.5 - d, a] : [-0.5 + d, a]);
+  for (let i = 0; i < 18; i++) {
+    const a = -0.44 + R() * 0.88, d = 0.03 + Math.pow(R(), 1.4) * 0.19, r = 0.02 + R() * 0.03 * (1 - d * 3);
+    const [x, y] = at(a, d);
+    parts.push(place(ellipsoid(r * 1.3, r, r * 0.55, peb[Math.floor(R() * 4)]), { at: [x, y, 0.0], rz: R() * PI }));
+  }
+  for (let i = 0; i < 3; i++) {
+    const [x, y] = at(-0.4 + R() * 0.8, 0.05 + R() * 0.06);
+    parts.push(move(ellipsoid(0.04, 0.035, 0.03, tuft), x, y, 0.01));
+  }
+  return intersect(union(parts), boxAt(-0.5, -0.5, -0.05, 0.5, 0.5, 0.1, peb[0]));
+}
 
 /** Goat-worn terra rossa earth with limestone chips and grit (floor tile). variant: 'a', 'b', 'c' (scuffed). */
 export function pathEarth({ variant = 'a' } = {}) {
@@ -527,14 +552,45 @@ export function pathEarth({ variant = 'a' } = {}) {
   return heightfield(f, m);
 }
 
-/** Bare limestone shelf: pale, cracked (karst), with lichen spots (floor tile). */
+/**
+ * Natural rock top (floor tile, variant 0–2), for the tops of cliffs and outcrops: bare, pale,
+ * cool grey limestone with no slab joints, in low rounded swells, shallow solution pits and runnels
+ * (karren), grey-green and ochre lichen and a little scrub in the hollows. Periodic over the tile;
+ * variants 1, 2 blend a second pattern into the middle (zero at the edges), so any mix tiles.
+ */
+export function rockTop({ variant = 0 } = {}) {
+  const win = (t) => { const s = Math.sin(PI * clamp(t, 0, 1)); return s * s; };
+  const field = (x, y) => {
+    const X = x + 0.5, Y = y + 0.5;
+    const f = (sd) => {
+      const sw = pfbm(X, Y, 2, 3, sd, 1, 1), pit = pnoise(X * 3, Y * 3, 3, sd + 7);
+      return { h: (sw - 0.5) * 0.05 - sstep(0.78, 0.9, pit) * 0.015, pit, li: pfbm(X, Y, 2, 2, sd + 11, 1, 1), tone: pfbm(X, Y, 2, 2, sd + 13, 1, 1) };
+    };
+    const a = f(5);
+    if (!variant) return a;
+    const w = win(X) * win(Y), b = f(5 + 40 * variant);
+    return { h: a.h + (b.h - a.h) * w, pit: a.pit + (b.pit - a.pit) * w, li: a.li + (b.li - a.li) * w, tone: a.tone + (b.tone - a.tone) * w };
+  };
+  const m = mat((x, y, z, lx, ly, lz, nx, ny, nz) => {
+    const F = field(x, y);
+    let c = tint(mix(hex('#c4c1b8'), hex('#aaa8a2'), F.tone), 0.95 + (F.h / 0.05) * 0.35);
+    if (F.pit > 0.8) c = mix(c, hex('#9a9aa0'), sstep(0.8, 0.9, F.pit) * 0.45); // solution hollows, damp
+    if (F.pit > 0.88) c = mix(c, hex('#6a7448'), 0.45); // a little scrub in the deepest
+    if (F.li > 0.64) c = mix(c, hex('#b0b49c'), sstep(0.64, 0.72, F.li) * 0.4); // grey-green lichen
+    else if (F.li < 0.33) c = mix(c, hex('#cdb88a'), sstep(0.33, 0.26, F.li) * 0.25); // ochre staining
+    return c;
+  }, { tag: 'floor', spec: 0.04, shin: 8 });
+  return heightfield((x, y) => -0.015 + field(x, y).h, m);
+}
+
+/** Bare limestone shelf: pale, cool, cracked into slabs (karst), with lichen spots (floor tile). */
 export function rockShelf({ seed = 5 } = {}) {
   const cell = (x, y) => voronoi((x + 0.5) * 2.5, (y + 0.5) * 2.5, 0, 0.9, seed);
   const f = (x, y) => { const v = cell(x, y); return -0.02 + sstep(0, 0.08, v.f2 - v.f1) * 0.02 + (fbm(x * 6, y * 6, seed, 2) - 0.5) * 0.015; };
   const m = mat((x, y, z) => {
     const v = cell(x, y), e = v.f2 - v.f1;
     const n = fbm(x * 12, y * 12, seed, 3);
-    let c = tint(mix(hex('#d4ccbc'), hex('#c4bca8'), v.id), 0.88 + n * 0.16);
+    let c = tint(mix(hex('#dcd9ce'), hex('#cac7bd'), v.id), 0.9 + n * 0.14);
     if (e < 0.03) c = tint(c, 0.6);
     const li = vnoise(x * 18 + 3, y * 18, seed);
     if (li > 0.8) c = mix(c, hex('#c8b048'), 0.5);
@@ -625,20 +681,23 @@ function rough(node, amp = 0.06, freq = 5) {
 
 const fade5 = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const wrapi = (i, p) => ((i % p) + p) % p;
-/** 2D value noise with a quintic fade (smooth slope: no creases on the lattice), periodic over p cells in both axes. */
-function pnoise(x, y, p, seed) {
+/** 2D value noise with a quintic fade (smooth slope: no creases on the lattice), periodic over px × py cells. */
+function pnoise2(x, y, px, py, seed) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = fade5(x - xi), yf = fade5(y - yi);
-  const w = (i, j) => hash3(wrapi(xi + i, p), wrapi(yi + j, p), seed);
+  const w = (i, j) => hash3(wrapi(xi + i, px), wrapi(yi + j, py), seed);
   const a = w(0, 0) + (w(1, 0) - w(0, 0)) * xf, b = w(0, 1) + (w(1, 1) - w(0, 1)) * xf;
   return a + (b - a) * yf;
 }
-/** Fractal pnoise over (u, z), periodic over one unit in each; f cells per unit at the first octave. */
-function pfbm(u, z, f, oct, seed) {
+const pnoise = (x, y, p, seed) => pnoise2(x, y, p, p, seed);
+/** Fractal pnoise over (u, z), periodic over PU units in u and PZ in z; f cells per unit at the first octave. */
+function pfbm(u, z, f, oct, seed, PU = 1, PZ = 1) {
   let s = 0, a = 0.5, n = 0, k = f;
-  for (let i = 0; i < oct; i++) { s += a * pnoise(u * k, z * k, k, seed + i * 17); n += a; a *= 0.5; k *= 2; }
+  for (let i = 0; i < oct; i++) { s += a * pnoise2(u * k, z * k, k * PU, k * PZ, seed + i * 17); n += a; a *= 0.5; k *= 2; }
   return s / n;
 }
 const wrapc = (t) => t - Math.round(t); // to [−0.5, 0.5)
+const wrapP = (t, P) => t - P * Math.round(t / P); // to [−P/2, P/2)
+const smax = (a, b, k) => { const h = clamp(0.5 + (0.5 * (a - b)) / k, 0, 1); return b + (a - b) * h + k * h * (1 - h); };
 
 /**
  * The crag field of one cliff variant: how far the rock stands out of its mean plane at (u, z),
@@ -646,16 +705,19 @@ const wrapc = (t) => t - Math.round(t); // to [−0.5, 0.5)
  * (lit tops, small overhangs under them) that wander up and down and come and go along the face,
  * and short slanting cracks. Returns { o, crev } (crev: 0–1, how deep in a crevice).
  */
-function crags(u, z, seed) {
+function crags(u, z, seed, PU = 1, PZ = 1, big = false) {
   // Blocks: a periodic Voronoi of jittered cells (3 × 3 per tile-course, the lattice warped),
   // each a tilted plane, softly blended at the joints, so the face breaks into facets that catch
   // the light differently, with steps and small overhangs between them.
-  const N = 3, wu = u * N + (pfbm(u, z, 2, 2, seed + 3) - 0.5) * 1.2, wz = z * N + (pfbm(u, z, 2, 2, seed + 5) - 0.5) * 0.8;
+  // (The big pattern uses fewer, larger blocks, 4 across its 3 tiles and 3 up its 2 courses, so
+  // the facets don't form a lattice that reads as a tile grid.)
+  const CU = big ? 4 : 3 * PU, CZ = big ? 3 : 3 * PZ, Nu = CU / PU, Nz = CZ / PZ;
+  const wu = u * Nu + (pfbm(u, z, 2, 2, seed + 3, PU, PZ) - 0.5) * 1.2, wz = z * Nz + (pfbm(u, z, 2, 2, seed + 5, PU, PZ) - 0.5) * 0.8;
   const iu = Math.floor(wu), iz = Math.floor(wz);
   let sw = 0, so = 0, f1 = 9, f2 = 9, cid = 0;
   const ds = [];
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-    const cu = iu + i, cz = iz + j, hu = wrapi(cu, N), hz = wrapi(cz, N);
+    const cu = iu + i, cz = iz + j, hu = wrapi(cu, CU), hz = wrapi(cz, CZ);
     const pu = cu + 0.5 + (hash3(hu, hz, seed + 81) - 0.5) * 0.85, pz = cz + 0.5 + (hash3(hu, hz, seed + 82) - 0.5) * 0.7;
     const d = Math.hypot(wu - pu, (wz - pz) * 1.15);
     const id = hash3(hu, hz, seed + 83);
@@ -664,33 +726,79 @@ function crags(u, z, seed) {
     if (d < f1) { f2 = f1; f1 = d; cid = id; } else if (d < f2) f2 = d;
   }
   for (const [d, plane] of ds) { const w = Math.exp(-(d - f1) / 0.05); sw += w; so += w * plane; }
-  let o = so / sw + (pfbm(u, z, 2, 2, seed) - 0.5) * 0.12;
+  // (In the big pattern the small facets are quieter, so the landmarks and the long ledges lead,
+  // and a broad swell over a tile or two takes their place.)
+  let o = big
+    ? (so / sw) * 0.7 + (pfbm(u, z, 1, 2, seed + 7, PU, PZ) - 0.5) * 0.2
+    : so / sw + (pfbm(u, z, 2, 2, seed, PU, PZ) - 0.5) * 0.12;
   // A narrow dark joint along some block edges.
   const joint = sstep(0.08, 0.0, f2 - f1);
   o -= 0.025 * joint;
   let crev = joint * 0.5;
   void cid;
-  for (let j = 0; j < 1; j++) {
-    const S = sstep(0.4, 0.66, pnoise(u * 3, j * 5 + 0.5, 3, seed + 31 + j));
+  // Ledges: one bed per course, wandering up and down; in the big pattern they run on for a
+  // tile or two (2 cells per unit along the face instead of 3).
+  const lf = big ? 2 : 3;
+  for (let j = 0; j < PZ; j++) {
+    const S = sstep(0.4, 0.66, pnoise2(u * lf, j * 5 + 0.5, lf * PU, 1000, seed + 31 + j));
     if (S <= 0) continue;
-    const h = hash3(seed, j, 3) +(pfbm(u, j * 0.37, 2, 2, seed + 41 + j) - 0.5) * 0.36;
-    const t = wrapc(z - h);
+    const h = j + hash3(seed, j, 3) + (pfbm(u, j * 0.37, 2, 2, seed + 41 + j, PU, PZ) - 0.5) * 0.36;
+    const t = wrapP(z - h, PZ);
     const jut = sstep(-0.25, -0.15, t) * sstep(0.0, -0.035, t);
     const back = sstep(-0.005, 0.03, t) * sstep(0.3, 0.08, t);
     o += S * (0.11 * jut - 0.04 * back);
     // The shadowed notch under the lip.
     crev = Math.max(crev, S * sstep(-0.3, -0.24, t) * sstep(-0.14, -0.22, t));
   }
-  for (let i = 0; i < 3; i++) {
-    const u0 = hash3(seed, i, 51), z0 = hash3(seed, i, 52), L = 0.22 + hash3(seed, i, 53) * 0.25, k = (hash3(seed, i, 54) - 0.5) * 0.5;
-    const zz = ((z - z0) % 1 + 1) % 1;
+  const nc = big ? 8 : 3 * PU * PZ;
+  for (let i = 0; i < nc; i++) {
+    const u0 = hash3(seed, i, 51) * PU, z0 = hash3(seed, i, 52) * PZ, L = 0.22 + hash3(seed, i, 53) * 0.25, k = (hash3(seed, i, 54) - 0.5) * 0.5;
+    const zz = ((z - z0) % PZ + PZ) % PZ;
     if (zz > L) continue;
-    const du = wrapc(u - u0 - k * zz - Math.sin(zz * 17 + i) * 0.012);
+    const du = wrapP(u - u0 - k * zz - Math.sin(zz * 17 + i) * 0.012, PU);
     const c = Math.exp(-(du * du) / (0.032 * 0.032)) * sstep(0, 0.06, zz) * sstep(L, L - 0.08, zz);
     o -= 0.075 * c;
     crev = Math.max(crev, c);
   }
-  return { o, crev };
+  let deep = 0, tone = 0;
+  if (big) {
+    // The big pattern's landmarks (u over 3 tiles, z over 2 courses).
+    // A buttress: a broad rounded rib standing out the whole height, swelling and narrowing.
+    {
+      const du = wrapP(u - 2.3 - 0.06 * Math.sin(PI * z), PU);
+      const g = Math.exp(-(du * du) / (0.26 * 0.26));
+      o += g * (0.15 + 0.04 * Math.sin(PI * z + 0.6));
+      crev = Math.max(crev, 0.5 * Math.exp(-((Math.abs(du) - 0.36) ** 2) / (0.05 * 0.05))); // shaded in its flanks
+    }
+    // A deep vertical fissure, wandering a little, running most of the two courses.
+    {
+      const zz = ((z - 0.15) % PZ + PZ) % PZ, L = 1.6;
+      if (zz < L) {
+        const du = wrapP(u - 1.22 - 0.07 * Math.sin(zz * 2.6) - 0.02 * Math.sin(zz * 11), PU);
+        const wdt = 0.055 + 0.02 * Math.sin(zz * 3.1);
+        const c = Math.exp(-(du * du) / (wdt * wdt)) * sstep(0, 0.15, zz) * sstep(L, L - 0.2, zz);
+        o -= 0.22 * c;
+        crev = Math.max(crev, c);
+        deep = Math.max(deep, Math.exp(-(du * du) / (2.6 * wdt * wdt)) * sstep(0, 0.15, zz) * sstep(L, L - 0.2, zz));
+        // Its lips stand a little proud.
+        o += 0.03 * Math.exp(-((Math.abs(du) - wdt * 1.6) ** 2) / (0.03 * 0.03)) * sstep(0, 0.15, zz) * sstep(L, L - 0.2, zz);
+      }
+    }
+    // A jutting slab: a thick bed sticking well out for most of a tile, lit on top, dark beneath.
+    {
+      const du = wrapP(u - 0.55, PU), t = wrapP(z - 0.68 - 0.04 * du, PZ);
+      const e = sstep(0.46, 0.3, Math.abs(du));
+      const jut = sstep(-0.16, -0.1, t) * sstep(0.0, -0.03, t);
+      o += e * 0.2 * jut;
+      const under = e * sstep(-0.24, -0.17, t) * sstep(-0.08, -0.15, t);
+      crev = Math.max(crev, under);
+      deep = Math.max(deep, under * 0.7);
+    }
+    // A broad wash of tone over the whole pattern: weathered grey-blue streaks running down from
+    // the fissure and the slab, a warm ochre stain on the buttress.
+    tone = (pfbm(u, z, 1, 2, seed + 9, PU, PZ) - 0.5) * 2;
+  }
+  return { o, crev, deep, tone };
 }
 
 /**
@@ -700,8 +808,13 @@ function crags(u, z, seed) {
  * screen column; z measured from the course's cut lines), so it vanishes on the lines where
  * neighbors are cut apart and every variant's edges are variant 0's.
  */
-function cliffField(face, v) {
+function cliffField(face, v, phase = null) {
   const seeds = face === 's' ? [3, 13, 23] : [7, 17, 27];
+  if (phase) {
+    // The big pattern (3 tiles along the face by 2 courses), seen through this tile-course's window.
+    const [i, j] = phase, sd = face === 's' ? 103 : 107;
+    return (x, y, z) => { const a = crags(x + y + i, z + j, sd, 3, 2, true); a.w = 0; return a; };
+  }
   // Like sin²(πt) but flatter-topped: zero within 0.02 of each edge, one from 0.32 to 0.68, so
   // most of the tile is the second field (with plain sin², a third of the tile was shared and every
   // tile showed the same edge features), while the ramp stays gentle enough not to fold the rock
@@ -726,18 +839,39 @@ function cliffField(face, v) {
  * continue across neighbors); the sheet keeps only this tile-course's screen band, cut along
  * straight screen lines that the neighbors' bands meet exactly (a partition, so no seams or gaps).
  */
-export function cliffFace({ face = 's', variant = 0 } = {}) {
-  const F = cliffField(face, variant);
+export function cliffFace({ face = 's', variant = 0, phase = null } = {}) {
   const Y0 = 0.47;
-  const rock = mat((x, y, z, lx, ly, lz, nx, ny, nz) => {
-    const u = x + y, { o, crev, w } = F(x, y, z);
+  if (face === 'se') return cliffCorner({ phase });
+  const F = cliffField(face, variant, phase);
+  const rock = cragMat((x, y, z) => F(x, y, z), variant, phase);
+  const fn = face === 's'
+    ? (x, y, z) => Math.max((y - Y0 - F(x, y, z).o) * 0.3, Math.abs(x) - 2.2, -0.7 - y, Math.abs(z - 0.5) - 1.9)
+    : (x, y, z) => Math.max((x - Y0 - F(x, y, z).o) * 0.3, Math.abs(y) - 2.2, -0.7 - x, Math.abs(z - 0.5) - 1.9);
+  return custom(fn, face === 's' ? [-2.2, -0.7, -1.4, 2.2, 0.75, 2.4] : [-0.7, -2.2, -1.4, 0.75, 2.2, 2.4], rock);
+}
+
+/**
+ * The cliff's rock color, from its crag field F (x, y, z) → { o, crev, w }: pale limestone,
+ * warmer where it stands proud, darker and cooler in recesses and crevices, ledge tops paler with
+ * scrub and lichen. variant/phase pick the color noise to match the shape's (see cliffField).
+ */
+function cragMat(F, variant = 0, phase = null) {
+  const [pi, pj] = phase || [0, 0], PU = phase ? 3 : 1, PZ = phase ? 2 : 1;
+  return mat((x, y, z, lx, ly, lz, nx, ny, nz) => {
+    const u = x + y + pi, zz = z + pj, { o, crev, w, deep = 0, tone = 0 } = F(x, y, z);
     // Color noise, blended to the variant's own in the middle like the shape.
-    const pn = (f, s) => { const a = pnoise(u * f, z * f, f, s); return w ? a + (pnoise((u + 0.37 * variant) * f, (z + 0.21 * variant) * f, f, s + 100 * variant) - a) * w : a; };
+    const pn = (f, s) => {
+      const a = pnoise2(u * f, zz * f, f * PU, f * PZ, s);
+      return w ? a + (pnoise((u + 0.37 * variant) * f, (zz + 0.21 * variant) * f, f, s + 100 * variant) - a) * w : a;
+    };
     const n = pn(3, 61), n2 = pn(6, 67);
     let c = tint(mix(hex('#d4ccbb'), hex('#bfb6a2'), n), 0.95 + (n2 - 0.5) * 0.1);
     // Proud rock is warmer (iron-stained); recesses and crevices darker and cooler.
     c = mix(c, hex('#cbb894'), clamp((o - 0.05) * 4, 0, 0.3));
-    c = mix(c, hex('#8a8a98'), clamp(crev * 0.45 + clamp(-o - 0.05, 0, 0.1) * 2, 0, 0.45));
+    c = mix(c, hex('#7e7e8e'), clamp(crev * 0.55 + clamp(-o - 0.05, 0, 0.12) * 2, 0, 0.6));
+    // The big pattern: broad tone over two or three tiles, and the fissure's dark depths.
+    if (tone) c = tint(mix(c, tone > 0 ? hex('#cdb994') : hex('#a4a6ae'), Math.abs(tone) * 0.45), 1 - Math.max(0, -tone) * 0.12);
+    if (deep) c = mix(c, hex('#24242c'), Math.min(1, deep * 1.1) * 0.9);
     // Ledge tops: paler, with scrub and lichen here and there.
     if (nz > 0.5) {
       c = mix(c, hex('#e6dfcc'), 0.4);
@@ -747,10 +881,62 @@ export function cliffFace({ face = 's', variant = 0 } = {}) {
     } else if (pn(4, 75) > 0.78) c = mix(c, hex('#98a084'), 0.25); // grey-green lichen on the face
     return c;
   }, { tag: 'wall', spec: 0.04, shin: 10 });
-  const fn = face === 's'
-    ? (x, y, z) => Math.max((y - Y0 - F(x, y, z).o) * 0.3, Math.abs(x) - 2.2, -0.7 - y, Math.abs(z - 0.5) - 1.9)
-    : (x, y, z) => Math.max((x - Y0 - F(x, y, z).o) * 0.3, Math.abs(y) - 2.2, -0.7 - x, Math.abs(z - 0.5) - 1.9);
-  return custom(fn, face === 's' ? [-2.2, -0.7, -1.4, 2.2, 0.75, 2.4] : [-0.7, -2.2, -1.4, 0.75, 2.2, 2.4], rock);
+}
+
+/**
+ * A column's south-east corner course (both faces, phase [i, j] of the big pattern): the south
+ * and east crag sheets meet in a rounded, stepped-back arris (a smooth intersection of radius
+ * 0.24), so the end of an outcrop reads as weathered rock, not the corner of a box.
+ */
+function cliffCorner({ phase = [0, 0] } = {}) {
+  const Y0 = 0.47, Fs = cliffField('s', 0, phase), Fe = cliffField('e', 0, phase);
+  const both = (x, y, z) => {
+    const a = Fs(x, y, z), b = Fe(x, y, z);
+    const ds = y - Y0 - a.o, de = x - Y0 - b.o;
+    // Near the corner the rock steps back further (weathered off), varying with height.
+    const k = 0.3 + 0.12 * pnoise2((z + phase[1]) * 3, 0.5, 6, 1000, 91);
+    return { d: smax(ds, de, k), s: ds > de ? a : b };
+  };
+  const rock = cragMat((x, y, z) => both(x, y, z).s, 0, phase);
+  return custom((x, y, z) => Math.max(both(x, y, z).d * 0.3, -2.2 - x, -2.2 - y, Math.abs(z - 0.5) - 1.9),
+    [-2.2, -2.2, -1.4, 0.75, 0.75, 2.4], rock);
+}
+
+/**
+ * The uneven lip along a cliff's top edge (phase i of the big pattern along the face): broken
+ * rock rising up to ~5 px above the edge of the floor tile behind it, in lumps and low blocks,
+ * flat-topped and lit, with gaps where the floor's edge shows. face 's', 'e', or 'se' (both, round
+ * the column's corner). Origin at the top of the cliff; the sheet keeps only what stands above it.
+ */
+export function cliffLip({ face = 's', phase = 0 } = {}) {
+  const A = (u) => {
+    const uu = u + phase;
+    let a = Math.max(0, pfbm(uu, 0.5, 2, 2, 131, 3, 1000) - 0.42) * 0.5;
+    a += Math.max(0, pnoise2(uu * 6, 0.5, 18, 1000, 137) - 0.55) * 0.12; // small boulders
+    a += 0.05 * Math.exp(-(wrapP(uu - 2.3, 3) ** 2) / 0.04); // over the buttress
+    return Math.min(0.13, a);
+  };
+  // A rounded ridge just behind the edge, lumpy along it.
+  const bump = (v) => Math.exp(-(((v - 0.4) / 0.13) ** 2));
+  const top = (x, y) => {
+    const u = x + y;
+    const se = face === 'se';
+    const bs = face === 'e' ? 0 : bump(y) * (se ? sstep(0.6, 0.4, x) : 1), be = face === 's' ? 0 : bump(x) * (se ? sstep(0.6, 0.4, y) : 1);
+    let a = A(u) * Math.max(bs, be);
+    // Round the column's corner: a weathered boulder over it.
+    if (se) a = Math.max(a, 0.12 * Math.exp(-(((x - 0.36) ** 2 + (y - 0.36) ** 2) / 0.02)));
+    return a - 0.02;
+  };
+  // Weathered rock, as the rock_top beyond it: pale and cool on top, a touch warmer on the sides.
+  const rock = mat((x, y, z, lx, ly, lz, nx, ny, nz) => {
+    const u = x + y + phase, n = pnoise2(u * 4, z * 4 + 0.5, 12, 1000, 171);
+    let c = tint(mix(hex('#c4c0b4'), hex('#aeaaa0'), n), 0.96);
+    if (nz < 0.6) c = mix(c, hex('#bcb09a'), 0.4);
+    if (pnoise2(u * 3, 0.5, 9, 1000, 173) > 0.8 && nz > 0.6) c = mix(c, hex('#a8b094'), 0.4);
+    return c;
+  }, { tag: 'wall', spec: 0.04, shin: 10 });
+  return custom((x, y, z) => Math.max((z - top(x, y)) * 0.45, -0.3 - z, Math.abs(x) - 2.2, Math.abs(y) - 2.2, x - 0.75, y - 0.75),
+    [-2.2, -2.2, -0.3, 0.75, 0.75, 0.2], rock);
 }
 
 /** A lichened limestone outcrop: 'a' (1×1, a waist-high boulder) or 'b' (2×1, a long ledge of rock). */
@@ -893,20 +1079,71 @@ export function jugs() {
   return union(parts);
 }
 
-/** The sea cave mouth (1×1, 1.5 tall): an arch in the rock at the waterline, the tide running in, a glint of brass far back. */
+/**
+ * The sea cave mouth (1×1, 1.5 tall): a craggy limestone block in the new cliffs' rock (south and
+ * east faces from the big crag pattern, a rounded corner, a rough top), and in its south face a
+ * dark arched mouth narrowing back into the rock, its walls going to near-black with depth. The
+ * tide surges in over the frames (t 0–1: the level rises and falls, a line of foam runs in under
+ * the arch and breaks along the walls); with `glint`, brass winks far back in the dark.
+ */
 export function seaCave({ t = 0, glint = false } = {}) {
-  const m = rockMat(9, '#bcb4a0');
-  const rock = rough(boxAt(-0.5, -0.5, -0.2, 0.45, 0.45, 1.5, m, 0.05), 0.08, 5);
-  const arch = union(boxAt(-0.32, -0.3, -0.5, 0.3, 0.7, 0.6, null), place(cylinder(0.31, -0.3, 0.7, null), { at: [-0.01, 0, 0.6], rx: PI / 2 }));
-  const dark = (x, y, z) => {
-    if (glint && Math.hypot(x + 0.05, z - 0.15) < 0.05 && y < -0.25) return hex('#f8d060');
-    return y < 0.2 ? hex('#0c1018') : null;
+  const Y0 = 0.47, ph = [0, 1];
+  const Fs = cliffField('s', 0, ph), Fe = cliffField('e', 0, ph);
+  const TOP = 1.5;
+  // The mouth: an arch section that narrows and lowers with depth, roughened.
+  const tunnel = (x, y, z) => {
+    const q = clamp((0.5 - y) / 0.95, 0, 1);
+    const hw = 0.29 * (1 - 0.42 * q) + 0.05 * sstep(0.25, 0.55, y) + (pfbm(y + 0.5, z, 3, 2, 151, 1, 2) - 0.5) * 0.06;
+    const hz = 0.92 * (1 - 0.38 * q), zs = hz - hw, xc = x + 0.02 + 0.04 * Math.sin(y * 4);
+    const d2 = z < zs ? Math.abs(xc) - hw : Math.hypot(xc, z - zs) - hw;
+    return Math.max(d2, -0.45 - y);
   };
-  const inside = seeThrough(mat('#101820'), dark, { k: 0.2, depth: 1, steps: 20, tag: 'wall', emit: glint ? 0.6 : 0, spec: 0 });
-  const back = boxAt(-0.35, -0.42, -0.2, 0.35, -0.3, 1.0, inside);
-  const wm = water({ t, scale: 7, glint: 0.72 });
-  const sea = custom((x, y, z) => Math.max(z - 0.0 - (vnoise(x * 8 + t * 6, y * 8, t * 2) - 0.5) * 0.02, -0.1 - z, Math.abs(x) - 0.5, y - 0.5, -0.3 - y), [-0.5, -0.3, -0.1, 0.5, 0.5, 0.03], wm);
-  return intersect(union(subtract(rock, arch, rockMat(10, '#8a8274')), back, sea), boxAt(-0.5, -0.5, -0.1, 0.5, 0.5, 1.7, m));
+  const rockD = (x, y, z) => {
+    const ds = y - Y0 - Fs(x, y, z).o, de = x - Y0 - Fe(x, y, z).o;
+    const top = TOP + (pfbm(x + 0.5, y + 0.5, 2, 2, 157, 1, 1) - 0.5) * 0.14;
+    return smax(smax(ds, de, 0.22), z - top, 0.12);
+  };
+  const base = cragMat((x, y, z) => (y - Fs(x, y, z).o > x - Fe(x, y, z).o ? Fs(x, y, z) : Fe(x, y, z)), 0, ph);
+  const rockM = mat((x, y, z, lx, ly, lz, nx, ny, nz) => {
+    let c = base.color(x, y, z, lx, ly, lz, nx, ny, nz);
+    // Inside the mouth: wet, dark, going to near-black with depth; a green-black tide band low down.
+    const tn = tunnel(x, y, z);
+    if (tn > -0.04 && tn < 0.06 && y < 0.56) {
+      const q = clamp((0.56 - y) / 0.5, 0, 1);
+      c = mix(c, hex('#0c1016'), Math.min(0.97, 0.3 + q * 0.9) * sstep(0.06, 0.0, tn));
+    }
+    if (z < 0.16) c = mix(c, hex('#2c3a30'), 0.55 * sstep(0.16, 0.06, z)); // weed and wet at the tide line
+    return c;
+  }, { tag: 'wall', spec: 0.1, shin: 16 });
+  const rock = custom((x, y, z) => Math.max(rockD(x, y, z) * 0.3, -tunnel(x, y, z) * 0.6, -0.1 - z),
+    [-0.5, -0.5, -0.1, 0.62, 0.62, TOP + 0.1], rockM);
+  // The water: level rising and falling with the surge, a foam line running in under the arch.
+  const ph2 = t * PI * 2, wl = 0.02 + 0.045 * Math.sin(ph2);
+  const front = 0.62 - 1.05 * t; // where the breaking line is this frame
+  const waterM = mat((x, y, z) => {
+    const q = clamp((0.44 - y) / 0.8, 0, 1);
+    let c = mix(hex('#2e6c78'), hex('#081016'), Math.min(1, q * 1.1));
+    const n = pnoise2((x + 0.5) * 8, (y + 0.5) * 8 + t * 3, 8, 1000, 161);
+    c = mix(c, hex('#4a8a94'), (1 - q) * sstep(0.6, 0.8, n) * 0.5);
+    // Foam: the surge line, and lacing along the walls where it breaks.
+    const fl = Math.abs(y - front - (n - 0.5) * 0.08);
+    let foam = sstep(0.05, 0.015, fl) * (y > front - 0.05 ? 1 : 0);
+    foam = Math.max(foam, sstep(0.035, 0.0, tunnel(x, y, wl) + 0.0) * sstep(0.2, 0.6, n) * (y > front - 0.1 ? 1 : 0.3));
+    if (y > front) foam = Math.max(foam, sstep(0.72, 0.9, n) * 0.7); // spent foam behind the line
+    c = mix(c, mix(hex('#e8f0ec'), hex('#58646a'), q), foam * 0.9);
+    return c;
+  }, { tag: 'wall', spec: 0.9, shin: 40 });
+  const sea = custom((x, y, z) => Math.max(z - wl - (pnoise2((x + 0.5) * 6, (y + 0.5) * 6 + t * 2, 6, 1000, 163) - 0.5) * 0.02, -0.1 - z, Math.abs(x) - 0.5, Math.abs(y) - 0.5),
+    [-0.5, -0.5, -0.1, 0.5, 0.5, 0.1], waterM);
+  const parts = [rock, sea];
+  if (glint) {
+    // Something brass far back on a ledge in the dark, catching what light comes in.
+    const br = mat('#ffd868', { tag: 'wall', emit: 0.9, spec: 1, shin: 60 });
+    // (Placed where the camera can see past the mouth's east jamb, low on the west wall.)
+    parts.push(move(ellipsoid(0.05, 0.035, 0.04, br), -0.2, 0.16, wl + 0.06));
+    parts.push(move(sphere(0.018, mat('#fffbe8', { tag: 'wall', emit: 1 })), -0.18, 0.19, wl + 0.1));
+  }
+  return intersect(union(parts), boxAt(-0.5, -0.5, -0.1, 0.5, 0.5, TOP + 0.2, rockM));
 }
 
 // ---------------------------------------------------------------------------
