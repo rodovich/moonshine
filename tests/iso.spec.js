@@ -162,9 +162,21 @@ test.describe('isometric view', () => {
     const errors = await boot(page, '?view=iso&map=cistern_court&x=1&y=8&seed=3');
     await waitIdle(page);
     await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world), null, 10000);
+    // The court's floors alone (whatever its builder fills it with), so
+    // there's void to fill.
+    await page.evaluate(() => {
+      const g = window.moonshine;
+      const iso = g.world.mapDef.iso;
+      window.savedIso = { ...iso };
+      for (const k of ['sky', 'backdrop', 'far', 'extend']) delete iso[k];
+      const scene = iso.scene;
+      iso.scene = (api) => scene(api).filter((d) => d.layer === 0);
+      g.view.renderer.sceneCache = null;
+    });
     const voidAt = () => window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.reduce((n, v) => n + v.uncovered, 0);
     const before = await page.evaluate(`(${voidAt})()`);
-    // A backdrop piece beyond the map's north corner, where the court shows the void.
+    expect(before).toBeGreaterThan(0);
+    // A backdrop piece beyond the map's north corner, in the void.
     await page.evaluate(() => {
       const iso = window.moonshine.world.mapDef.iso;
       iso.backdrop = (g, kit) => { const l = []; kit.add(l, 'cistern', 'lemon_tree', -2, 4, 0); return l; };
@@ -185,7 +197,13 @@ test.describe('isometric view', () => {
     // A sky fills the rest.
     const after = await page.evaluate(() => { window.moonshine.world.mapDef.iso.sky = { top: '#4070c0', bottom: '#a0c8e8' }; return window.moonshine.view.voidSurvey(window.moonshine.world, { shots: 0 }).views.filter((v) => v.uncovered); });
     expect(after).toEqual([]);
-    await page.evaluate(() => { const iso = window.moonshine.world.mapDef.iso; delete iso.sky; delete iso.backdrop; });
+    await page.evaluate(() => {
+      const g = window.moonshine;
+      const iso = g.world.mapDef.iso;
+      for (const k of Object.keys(iso)) delete iso[k];
+      Object.assign(iso, window.savedIso);
+      g.view.renderer.sceneCache = null;
+    });
     expect(errors).toEqual([]);
   });
 
