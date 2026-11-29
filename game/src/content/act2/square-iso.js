@@ -9,7 +9,7 @@
 // roofs below the south edge at -80; the stair down at x11-12.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond, townBelow, townAbove, stairWell, blocksBeyond, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, ISLAND_SKY } from './iso-edges.js';
 import { composeSquare } from './square.js';
 
 const W = 24;
@@ -63,8 +63,6 @@ function build(g) {
   }
   S.lowRoofs(0, 17, W, { z: -80, skip: [11, 12] });
   stairWell(S, { xs: [11, 12], rows: [[16, 0], [17, -40]] });
-  // The town beyond the square's east and west sides.
-  townBeyond(S, { side: 'east', x: W - 1, y0: 4, y1: 15 });
   for (const x of [11, 12]) { S.stairs(x, 16, { dir: 'down', z: 0 }); S.stairs(x, 17, { dir: 'down', z: -40 }); }
 
   // The landmark fronts replace the town kit's faces where they stand.
@@ -77,12 +75,15 @@ function build(g) {
 // clicks, doesn't move the camera's bounds), with the sea and sky behind it all (iso.sky).
 function backdrop() {
   const B = isoScene();
-  townBelow(B, { y: 17, w: W, bands: 4 });
-  townBeyond(B, { side: 'east', x: W - 1, y0: -8, y1: 25, z: -40, faces: false, bands: 4 });
-  // West: houses lining the square's west side, then the town going down the hill.
-  blocksBeyond(B, { x0: -4, x1: -1, y0: -2, y1: 15, zBase: -120, zTop: 192 });
-  townBeyond(B, { side: 'west', x: -4, y0: -8, y1: 25, z: -40, bands: 3 });
-  townAbove(B, { y: 0, x0: -8, w: W + 16, z: 200, bands: 4 });
+  // Under the lower houses in the map's last row, and the town below toward the Bilge.
+  townBlocks(B, { x0: 0, x1: W - 1, y0: 17, y1: 18, zTop: -140 });
+  townBlocks(B, { x0: -10, x1: W + 9, y0: 19, y1: 30, zTop: -200 });
+  // North: the town rising behind the Square, up toward the Crown and the Steps.
+  townBlocks(B, { x0: -10, x1: W + 9, y0: -6, y1: -1, zTop: 360 });
+  townBlocks(B, { x0: -10, x1: W + 9, y0: -14, y1: -7, zTop: 560 });
+  // East and west: the houses round the Square, then the town.
+  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 18, zTop: 192 });
+  townBlocks(B, { x0: -10, x1: -1, y0: 0, y1: 18, zTop: 192 });
   return B.done();
 }
 const around = backdrop();

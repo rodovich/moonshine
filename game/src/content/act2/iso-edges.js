@@ -72,6 +72,16 @@ export function blocksBeyond(S, { x0, x1, y0, y1, zBase, zTop }) {
   }
 }
 
+/**
+ * The town around a map: whole houses whose roofs stand at zTop and whose walls run 576 px
+ * down, far below anything the camera sees, so no band of roofs floats over the sky (the art
+ * review). Also used as a plinth under the lower houses inside a map's edge rows.
+ *   townBlocks(S, { x0, x1, y0, y1, zTop })
+ */
+export function townBlocks(S, { x0, x1, y0, y1, zTop }) {
+  blocksBeyond(S, { x0, x1, y0, y1, zBase: zTop - 576, zTop });
+}
+
 /** Open water over a rectangle of tiles at height z (the town kit's water, by position). */
 export function seaBeyond(S, { x0, x1, y0, y1, z = -40 }) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) S.add('town', 'water', x, y, z, 1, 1, 0);

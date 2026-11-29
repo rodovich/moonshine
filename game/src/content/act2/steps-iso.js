@@ -13,7 +13,7 @@
 // (x6-7, rows 0-6) up to Lamp Street, 1120 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBelow, townAbove, blocksBeyond, ISLAND_SKY } from './iso-edges.js';
+import { townBlocks, ISLAND_SKY } from './iso-edges.js';
 import { composeSteps, STEPS_LAYOUT } from './steps.js';
 
 const W = 16;
@@ -150,15 +150,16 @@ function floorOf() {
 // the top; the roofs below the arch into the Square.
 function backdrop() {
   const B = isoScene();
-  // Each stretch of the hill: its rows, the landing below it, and the roofs' height (two storeys
-  // over the landing beside it).
-  for (const [y0, y1, zBase, zTop] of [[-8, 9, 600, 1032], [10, 19, 360, 792], [20, 29, 0, 552], [30, 49, -120, 192]]) {
-    blocksBeyond(B, { x0: W, x1: W + 9, y0, y1, zBase, zTop });
-    blocksBeyond(B, { x0: -10, x1: -1, y0, y1, zBase, zTop });
+  // Each stretch of the hill beside the Steps: its rows and its roofs' height (two storeys over
+  // the landing beside it); the walls run far down.
+  for (const [y0, y1, zTop] of [[-8, 9, 1032], [10, 19, 792], [20, 29, 552], [30, 43, 192]]) {
+    townBlocks(B, { x0: W, x1: W + 9, y0, y1, zTop });
+    townBlocks(B, { x0: -10, x1: -1, y0, y1, zTop });
   }
-  townAbove(B, { y: 0, x0: -8, w: W + 16, z: 1240, bands: 4 });
-  B.lowRoofs(0, 42, W, { z: -80 });
-  townBelow(B, { y: 42, w: W, bands: 4 });
+  // Above the top: Lamp Street's houses and the town rising on.
+  townBlocks(B, { x0: -10, x1: W + 9, y0: -8, y1: -1, zTop: 1312 });
+  // Below the arch: the town going on down toward the Square.
+  townBlocks(B, { x0: -10, x1: W + 9, y0: 42, y1: 55, zTop: -140 });
   return B.done();
 }
 const around = backdrop();
