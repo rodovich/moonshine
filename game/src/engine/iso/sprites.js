@@ -28,14 +28,22 @@ const PX_PER_WALK_FRAME = 6;
 const ISO_PX_PER_WORLD_PX = 36 / 16;
 
 const images = new Map(); // file -> { img, ready }
+let pending = 0; // images requested and not yet loaded (or failed)
+
+// Are art images still loading? (The test clock waits for them, so a test
+// never clicks against art that's about to change under it.)
+export function artLoading() {
+  return pending > 0;
+}
 function image(file) {
   let rec = images.get(file);
   if (!rec) {
     if (typeof Image === 'undefined') return { img: null, ready: false }; // Node (the content checker)
     const img = new Image();
     rec = { img, ready: false };
-    img.onload = () => { rec.ready = true; };
-    img.onerror = () => console.warn(`[iso art] couldn't load ${file}`);
+    pending++;
+    img.onload = () => { rec.ready = true; pending--; };
+    img.onerror = () => { pending--; console.warn(`[iso art] couldn't load ${file}`); };
     img.src = new URL(file, BASE).href;
     images.set(file, rec);
   }

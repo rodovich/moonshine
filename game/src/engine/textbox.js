@@ -31,6 +31,8 @@ export class TextBox {
     this.bw = BOX_W;
     this.below = null;
     this.toLocal = null;
+    // The game's clock in ticks (the game sets it; game time, so the test clock works).
+    this.now = () => performance.now() / (1000 / 60);
   }
 
   get open() {
@@ -85,7 +87,7 @@ export class TextBox {
   // A box unfolds when it opens, but not when it directly follows another
   // (a conversation shouldn't flap open and shut between lines).
   openStart() {
-    return performance.now() - (this.closedAt || 0) < 150 ? OPEN_TICKS : 0;
+    return this.now() - (this.closedAt ?? -1e9) < 9 ? OPEN_TICKS : 0; // within 150 ms (9 ticks)
   }
 
   pageText() {
@@ -182,7 +184,7 @@ export class TextBox {
   finish(value) {
     const a = this.active;
     this.active = null;
-    this.closedAt = performance.now();
+    this.closedAt = this.now();
     if (a.choice) sfx('select');
     a.resolve(value);
   }

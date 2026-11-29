@@ -23,3 +23,7 @@ export const act2IsoSheets = {
   // The piano entity on the Steps and the Square (piano_front, piano_slide, piano_back, piano_level).
   piano,
 };
+
+// SNES frame names drawn by a differently named isometric frame (content.iso.aliases, by isometric sheet).
+export const act2IsoAliases = {
+};

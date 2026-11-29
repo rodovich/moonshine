@@ -180,7 +180,7 @@ export const harborMap = composedMap(compose, {
   onEnter: async (g) => { actWrongness(g); },
   ambient: [
     // Mott takes a swig now and then; gulls wheel over the quay.
-    { every: [10, 16], run: (g) => { const m = g.npc('mott'); if (m) { g.setSprite(m, { sheet: mott_jug, frame: 'raise_down' }); setTimeout(() => { if (g.npc('mott')) g.setSprite('mott', MOTT_SIT); }, 1400); } } },
+    { every: [10, 16], run: (g) => { const m = g.npc('mott'); if (m) { g.setSprite(m, { sheet: mott_jug, frame: 'raise_down' }); g.after(1.4, () => { if (g.npc('mott')) g.setSprite('mott', MOTT_SIT); }); } } },
     {
       every: [6, 11],
       run: (g) => {

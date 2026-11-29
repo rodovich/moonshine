@@ -3,7 +3,7 @@
 // through the bell, the Sisters, the rise, the climb, and the reveal, to the
 // end card. Screenshots go to tests/screenshots/act4-*.
 //
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { boot, snap, waitFor, shot } from './helpers.js';
 import { settle, readThrough, pageTexts, kbAdvance, kbWalk, kbInteract, ptrAdvance, ptrWalk, ptrInteract, ptrUse } from './playthrough.js';
 

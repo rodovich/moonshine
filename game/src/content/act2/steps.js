@@ -124,15 +124,15 @@ function trickle(g) {
   const basin = g.npc('basin_woman');
   if (basin) {
     g.setSprite(basin, LOOKS.basin_tip);
-    setTimeout(() => { if (here() && g.npc('basin_woman')) g.setSprite('basin_woman', LOOKS.basin_woman); }, 1300);
+    g.after(1.3, () => { if (here() && g.npc('basin_woman')) g.setSprite('basin_woman', LOOKS.basin_woman); });
   }
   const near = Math.abs(g.player.x - 9) + Math.abs(g.player.y - 18) <= 9;
   const tiles = [...TRICKLE.map(([x, y]) => [x, y, 'act2_water:trickle_h']), [10, 18, 'act2_water:trickle_end']];
-  tiles.forEach(([x, y, ref], i) => setTimeout(() => { if (here()) g.setTile('detail', x, y, ref); }, 500 + i * 220));
-  setTimeout(() => { if (here()) tiles.forEach(([x, y]) => g.setTile('detail', x, y, null)); }, 4200);
+  tiles.forEach(([x, y, ref], i) => g.after(0.5 + i * 0.22, () => { if (here()) g.setTile('detail', x, y, ref); }));
+  g.after(4.2, () => { if (here()) tiles.forEach(([x, y]) => g.setTile('detail', x, y, null)); });
   if (near) {
-    setTimeout(() => { if (here()) g.startLoop('trickle'); }, 500);
-    setTimeout(() => { g.stopLoop('trickle', 400); if (here()) g.sfx('sink_gurgle'); }, 3600);
+    g.after(0.5, () => { if (here()) g.startLoop('trickle'); });
+    g.after(3.6, () => { g.stopLoop('trickle', 400); if (here()) g.sfx('sink_gurgle'); });
   }
 }
 
