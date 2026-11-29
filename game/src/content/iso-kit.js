@@ -39,20 +39,40 @@ export function floorFrame(kind, x, y) {
   return kind;
 }
 
-const FRONT = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', D: 'door', S: 'shop', A: 'arch', p: 'pipe', l: 'blind' };
-const UPPER = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', B: 'balcony', p: 'pipe', l: 'blind' };
+const FRONT = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', D: 'door', S: 'shop', A: 'arch', p: 'pipe', l: 'blind', x: 'patch' };
+const UPPER = { '#': 'plain', w: 'window', b: 'window_box', c: 'window_closed', B: 'balcony', p: 'pipe', l: 'blind', x: 'patch' };
 
 // A long facade written as plain windows and wall gets some variety, chosen by position: some
-// shutters closed, a window box, now and then a balcony upstairs; a drainpipe or a walled-up
-// arch on plain wall. (house()'s `vary: false` keeps a facade exactly as written.)
+// shutters closed, a window box, now and then a balcony upstairs; a drainpipe, a walled-up arch or a
+// patch of fallen plaster on plain wall. (house()'s `vary: false` keeps a facade exactly as written.)
 function vary(ch, x, y, storey) {
   const h = hash(x, y, 41 + storey);
   if (ch === 'w') return h < 0.18 ? 'c' : h < 0.32 ? 'b' : storey > 0 && h < 0.4 ? 'B' : 'w';
-  if (ch === '#') return h < 0.12 ? 'p' : h < 0.2 ? 'l' : '#';
+  if (ch === '#') return h < 0.06 ? 'p' : h < 0.14 ? 'l' : h < 0.21 ? 'x' : '#';
   return ch;
 }
-const SIDE = { '#': 'plain', w: 'window', b: 'window', c: 'window_closed', D: 'door' };
+const SIDE = { '#': 'plain', w: 'window', b: 'window', c: 'window_closed', D: 'door', x: 'patch' };
 const SIDE_UP = { '#': 'plain', w: 'window', b: 'window', c: 'window_closed', B: 'window' };
+// Cornice frames are 10 px tall (town:cornice_<plaster>_<a|b|c>_<s|e>); dressings draw after a column's faces.
+const CORNICE_PX = 10;
+const L_QUOIN = 0.12, L_PIPE = 0.125, L_CORNICE = 0.13;
+
+/**
+ * Split a block w wide into houses ("units") 2–4 tiles wide, by position (never leaving one a
+ * single tile wide); blocks up to 3 wide stay one house.
+ */
+function unitWidths(x0, y0, w) {
+  if (w <= 3) return [w];
+  const out = [];
+  let left = w, i = 0;
+  while (left > 0) {
+    let u = left <= 4 ? left : 2 + Math.floor(hash(x0 + i, y0, 60) * 3);
+    if (left - u === 1) u = u === 4 ? 3 : u + 1;
+    if (left - u === 1) u = left;
+    out.push(u); left -= u; i++;
+  }
+  return out;
+}
 
 export function isoScene() {
   const out = [];
@@ -60,6 +80,183 @@ export function isoScene() {
   const floorTop = new Map(); // the highest floor laid on each tile, walkable or not
   const key = (x, y) => `${x},${y}`;
   const add = (s, f, x, y, z = 0, fw = 1, fd = 1, layer = 1) => { out.push({ s, f, x: x + fw / 2, y: y + fd / 2, z, fw, fd, layer }); };
+  const pending = []; // houses, built in done()
+  // A wall dressing over a face: dropped with the face it dresses (done()).
+  const dress = (f, x, y, z, layer, dir, top) => { add(T, f, x, y, z, 1, 1, layer); out[out.length - 1].face = [dir, x, y, top]; };
+
+  /**
+   * Could part of a house (columns xs…xe of a block at x0, y0, d deep, standing at z) rise to `top`
+   * without hiding anywhere people walk? It may not if any walkable tile lies behind it (north, or
+   * west of the block's west end) within reach of the extra height on screen.
+   */
+  function mayRise(x0, xs, xe, y0, d, z, top) {
+    // A tile is behind the unit on screen if it shares one of the unit's screen columns (x − y)
+    // and lies nearer the back (smaller x + y), within the reach of the unit's height.
+    const yf = y0 + d - 1, reach = 2 * Math.ceil((top - z) / 32) + 4;
+    for (const [k, v] of heights) {
+      const [x, y] = k.split(',').map(Number);
+      if (v >= top) continue;
+      const c = x - y, s = x + y;
+      if (c < xs - yf - 1 || c > xe - y0 + 1) continue;
+      if (s < xs + y0 - reach || s > xe + yf) continue;
+      // Tiles in front of the unit's faces aren't hidden by it.
+      if (y > yf || x > xe) continue;
+      return false;
+    }
+    return true;
+  }
+
+  function buildHouse(x0, y0, w, d, { z = 0, front = '#'.repeat(w), upper = null, storeys = null, side = null, plaster = 'white', roof = 'flat', roofProps = true, vary: varied = true,
+    massing = !front.includes('_'), units = null, raise = null, second = null, roofs = null, dressing = true } = {}) {
+    // (A front with '_' has a landmark set into it, a public building: it stays one house by default.)
+    const ups = upper == null ? [] : Array.isArray(upper) ? [...upper] : [upper];
+    const n = storeys ?? 1 + ups.length;
+    while (ups.length < n - 1) ups.push('#'.repeat(w));
+    const sd = side ?? '#'.repeat(d);
+    const yf = y0 + d - 1;
+    // ---- The houses in the block, each with its own wash, height and roof.
+    const widths = units ?? (massing ? unitWidths(x0, y0, w) : [w]);
+    const flip = hash(x0, y0, 61) < 0.5;
+    let xs = x0;
+    const U = widths.map((uw, i) => {
+      const u = { xs, xe: xs + uw - 1, w: uw, i };
+      xs += uw;
+      u.v2 = second != null ? (Array.isArray(second) ? !!second[i] : !!second) : massing ? (widths.length > 1 ? flip !== (i % 2 === 1) : hash(x0, y0, 64) < 0.4) : false;
+      const r = hash(u.xs, y0, 62);
+      u.rise = raise != null ? (Array.isArray(raise) ? raise[i] ?? 0 : raise) : !massing || roof !== 'flat' ? 0 : widths.length > 1 ? (r < 0.28 ? 40 : n >= 2 && r < 0.42 && w >= 6 ? STOREY : 0) : r < 0.2 ? 40 : 0;
+      if (raise == null && u.rise && !mayRise(x0, u.xs, u.xe, y0, d, z, z + n * STOREY + u.rise)) u.rise = 0;
+      u.H = n * STOREY + u.rise;
+      u.pn = plaster + (u.v2 ? '2' : '');
+      return u;
+    });
+    // A hipped roof stands ~1 m over the walls and its eave overhangs: only where no walkable tile
+    // lies beside the house or behind it on screen (it would catch clicks meant for an exit there).
+    const hipOk = (u) => {
+      if (!mayRise(x0, u.xs, u.xe, y0, d, z, z + u.H + 48)) return false;
+      for (let y = y0 - 1; y <= yf; y++) for (const x of [u.xs - 1, u.xe + 1]) if (heights.has(key(x, y))) return false;
+      for (let x = u.xs; x <= u.xe; x++) if (heights.has(key(x, y0 - 1))) return false;
+      return true;
+    };
+    U.forEach((u, i) => {
+      const prev = U[i - 1];
+      const h = hash(u.xs, y0, 63);
+      u.roof = roofs?.[i] ?? (roof !== 'flat' ? roof
+        : massing && widths.length > 1 && h < 0.2 && u.rise === 0 && u.w <= 6 && d <= 6 && (!prev || prev.H <= u.H) && hipOk(u) ? 'hip' : 'flat');
+      u.cornice = u.roof !== 'flat' || !dressing ? null : [null, 'a', 'b', 'c', 'a'][Math.floor(hash(u.xs, y0, 65) * 5)];
+    });
+    const unitAt = (x) => U.find((u) => x >= u.xs && x <= u.xe);
+    // A unit's storeys as [kind, height] from its foot: 'w' ground, 'u' upper (i: which), 'c' an attic course.
+    const segs = (u) => {
+      const s = [['w', STOREY, 0]];
+      for (let i = 1; i < n; i++) s.push(['u', STOREY, i]);
+      if (u.rise === STOREY) s.push(['u', STOREY, n]);
+      if (u.rise === 40) s.push(['c', 40, n]);
+      return s;
+    };
+    const upAt = (i) => ups[Math.min(i, ups.length) - 1] ?? '#'.repeat(w);
+    for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) {
+      const u = unitAt(x);
+      const south = [];
+      if (y === yf) {
+        const ch = (c, i) => (varied ? vary(c, x, y, i) : c);
+        for (const [k, , i] of segs(u)) {
+          if (k === 'w') south.push([`w_${u.pn}_s_${FRONT[ch(front[x - x0], 0)] ?? 'plain'}`, STOREY]);
+          else if (k === 'u') south.push([`u_${u.pn}_s_${UPPER[ch(upAt(i)[x - x0], i)] ?? 'plain'}`, STOREY]);
+          else south.push([u.w >= 3 && x === u.xs + (u.w >> 1) && hash(u.xs, y0, 66) < 0.6 ? `c_${u.pn}_s_vent` : `c_${u.pn}_s`, 40]);
+        }
+      }
+      // East faces: the block's east end all the way up; where a house stands taller than its
+      // neighbor to the east, the part above the neighbor's roof.
+      const east = [];
+      let ez = z;
+      if (x === u.xe) {
+        const next = U[u.i + 1];
+        const from = next ? next.H : 0;
+        let acc = 0;
+        for (const [k, hh] of segs(u)) {
+          if (acc + hh > from) {
+            if (!east.length) ez = z + acc;
+            const ch = next ? (hash(x, y, 67) < 0.3 ? 'w' : '#') : sd[y - y0] ?? '#';
+            if (k === 'w') east.push([`w_${u.pn}_e_${SIDE[ch] ?? 'plain'}`, STOREY]);
+            else if (k === 'u') east.push([`u_${u.pn}_e_${SIDE_UP[ch] ?? 'plain'}`, STOREY]);
+            else east.push([`c_${u.pn}_e`, 40]);
+          }
+          acc += hh;
+        }
+      }
+      // Under a hipped roof there's no flat top: drawn by column, it would show through the roof.
+      const top = u.roof === 'flat' ? [`roof_${plaster}`, z + u.H] : null;
+      S.column(x, y, z, south, [], top);
+      if (east.length) S.column(x, y, ez, [], east, null);
+    }
+    // ---- Dressings: cornices, quoins at corners, downpipes between houses, vines and lamps.
+    if (dressing) {
+      U.forEach((u) => {
+        const next = U[u.i + 1], prev = U[u.i - 1];
+        const ss = segs(u);
+        const foot = (j) => z + ss.slice(0, j).reduce((a, s) => a + s[1], 0);
+        const qk = (s) => (s[0] === 'w' ? 'g' : s[0] === 'u' ? 'u' : 'c');
+        const tall = (other) => !other || other.H < u.H;
+        const coined = u.v2 || hash(u.xs, y0, 68) < 0.35;
+        const pipeOk = [u.xs - 1, u.xs].every((x) => {
+          const ch = (c, i) => (varied ? vary(c ?? '#', x, yf, i) : c ?? '#');
+          return ch(front[x - x0], 0) === '#' && !ups.some((s, i) => 'B_'.includes(ch(s[x - x0], i + 1)));
+        });
+        if (u.cornice) {
+          for (let x = u.xs; x <= u.xe; x++) dress(`cornice_${u.pn}_${u.cornice}_s`, x, yf, z + u.H - CORNICE_PX, L_CORNICE, 's', z + u.H);
+          if (tall(next)) for (let y = y0; y < y0 + d; y++) dress(`cornice_${u.pn}_${u.cornice}_e`, u.xe, y, z + u.H - CORNICE_PX, L_CORNICE, 'e', z + u.H);
+        }
+        ss.forEach((s, j) => {
+          const fz = foot(j), tz = fz + s[1];
+          if (coined) {
+            // The south-east corner where the house ends or stands above its neighbor; the south-west
+            // where the block begins or this house stands above the one to its west; the north-east likewise.
+            if (!next || tz > z + next.H) { dress(`quoin_se_${qk(s)}_s`, u.xe, yf, fz, L_QUOIN, 's', tz); dress(`quoin_se_${qk(s)}_e`, u.xe, yf, fz, L_QUOIN, 'e', tz); dress(`quoin_ne_${qk(s)}`, u.xe, y0, fz, L_QUOIN, 'e', tz); }
+            if (!prev || tz > z + prev.H) dress(`quoin_sw_${qk(s)}`, u.xs, yf, fz, L_QUOIN, 's', tz);
+          }
+          // A downpipe on the line between this house and the one to its west (not beside a door,
+          // a shopfront, an archway, a balcony or a landmark's front).
+          if (prev && pipeOk) {
+            const last = j === ss.length - 1;
+            const f = s[1] === 40 ? `dpipe${last ? '_top' : ''}_40` : `dpipe${j === 0 ? '_foot' : ''}${last ? '_top' : ''}_96`;
+            dress(f, u.xs, yf, fz, L_PIPE, 's', tz);
+          }
+        });
+        // A vine or a lamp on plain wall beside a door now and then.
+        for (let x = u.xs; x <= u.xe; x++) {
+          const c = varied ? vary(front[x - x0] ?? '#', x, yf, 0) : front[x - x0];
+          if (c !== '#' || x === u.xs && prev) continue;
+          const byDoor = ['D', 'S'].includes(front[x - x0 - 1]) || ['D', 'S'].includes(front[x - x0 + 1]);
+          const h = hash(x, yf, 69);
+          if (byDoor && h < 0.3) {
+            dress('vine_root', x, yf, z, L_QUOIN, 's', z + STOREY);
+            if (n > 1 && h < 0.2) dress('vine_up', x, yf, z + STOREY, L_QUOIN, 's', z + 2 * STOREY);
+          } else if (byDoor && h < 0.5) dress('wall_lamp', x, yf, z, L_QUOIN, 's', z + STOREY);
+        }
+      });
+    }
+    // ---- Roofs: a terracotta hipped roof over a house, or a flat roof with its parapets and things.
+    if (roof === 'hip' && U.every((u) => u.roof === 'hip')) { S.hipRoof(x0, y0, w, d, z + n * STOREY); return; }
+    U.forEach((u) => {
+      const next = U[u.i + 1], prev = U[u.i - 1];
+      if (u.roof === 'hip') { S.hipRoof(u.xs, y0, u.w, d, z + u.H); return; }
+      if (u.roof !== 'flat') return;
+      // Parapets where the roof has an edge: not against a taller neighbor, nor between two houses of a height.
+      const edges = 'ns' + (!prev || prev.H < u.H ? 'w' : '') + (!next || next.H < u.H ? 'e' : '');
+      const h = hash(u.xs, y0, 70);
+      const rail = massing && roofProps && h < 0.22 && u.w >= 2;
+      const kinds = !massing ? null : rail
+        ? ['roof_pergola', 'pot_geranium', 'pot_bay', 'roof_washing', 'pot_geranium', 'roof_room']
+        : ['roof_chimney_0', 'roof_basin', 'roof_tank', 'roof_stack', 'roof_hatch', 'pot_geranium', 'roof_room', 'roof_washing', 'roof_stack_low', 'roof_chimney_1', 'roof_basin'];
+      S.roofDressing(u.xs, y0, u.w, d, z + u.H, { plaster, props: roofProps, edges, rail, kinds });
+      // Now and then a small blue dome on a house (never more than one a block).
+      if (massing && roofProps && u.w >= 3 && d >= 3 && hash(u.xs, y0, 71) < 0.12 && !U.some((o) => o.dome)) {
+        u.dome = true;
+        add(T, 'dome_1x1', u.xe - 1, y0 + 1, z + u.H);
+      }
+    });
+  }
+
   const S = {
     add,
     /** A raw prop from any sheet. */
@@ -87,56 +284,56 @@ export function isoScene() {
      * letter per row, north to south, for the east face (# w c D), used on every storey.
      * plaster: white | ochre | rose | sky | sage. roof: 'flat' | 'hip' | 'none'. A flat roof gets a parapet
      * round its edge and a few things on it (roofProps: false for a bare one).
+     *
+     * A block reads as a row of houses ("units", 2–4 tiles wide, by position): alternate units take
+     * the plaster's second house (`<plaster>2`: a shade off, stone dressings, square heads), some
+     * stand an attic course (40) or a storey taller where that hides nowhere people walk, some
+     * flat units take a hipped roof, a roof terrace with a railing, a pergola, washing, a roof room,
+     * a stack or a small dome; each wears a cornice (moulded, corbelled or a Genoese tile eave),
+     * quoins at its corners now and then, a downpipe on the line with its neighbor, and a vine or a
+     * wall lamp beside a door. Footprint, doors and windows stay where they're written. Options:
+     * massing (false: one plain house as before, still in the new dress; default false when the
+     * front has a '_' landmark gap), units ([widths] summing to w), raise (px, or [px per unit]:
+     * 0 | 40 | 96), second (bool or [bool per unit]), roofs (['flat' | 'hip' | 'none' per unit]),
+     * dressing (false: no cornices, quoins, pipes, vines or lamps).
      */
-    house(x0, y0, w, d, { z = 0, front = '#'.repeat(w), upper = null, storeys = null, side = null, plaster = 'white', roof = 'flat', roofProps = true, vary: varied = true } = {}) {
-      const ups = upper == null ? [] : Array.isArray(upper) ? upper : [upper];
-      const n = storeys ?? 1 + ups.length;
-      while (ups.length < n - 1) ups.push('#'.repeat(w));
-      const H = n * STOREY;
-      const sd = side ?? '#'.repeat(d);
-      for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) {
-        const south = [], east = [];
-        if (y === y0 + d - 1) {
-          const ch = (c, i) => (varied ? vary(c, x, y, i) : c);
-          south.push([`w_${plaster}_s_${FRONT[ch(front[x - x0], 0)] ?? 'plain'}`, STOREY]);
-          ups.forEach((u, i) => south.push([`u_${plaster}_s_${UPPER[ch(u[x - x0], i + 1)] ?? 'plain'}`, STOREY]));
-        }
-        if (x === x0 + w - 1) {
-          const ch = sd[y - y0] ?? '#';
-          east.push([`w_${plaster}_e_${SIDE[ch] ?? 'plain'}`, STOREY]);
-          for (let i = 1; i < n; i++) east.push([`u_${plaster}_e_${SIDE_UP[ch] ?? 'plain'}`, STOREY]);
-        }
-        // Under a hipped roof there's no flat top: drawn by column, it would show through the roof.
-        S.column(x, y, z, south, east, roof === 'flat' ? [`roof_${plaster}`, z + H] : null);
-        heights.delete(key(x, y));
-      }
-      if (roof === 'hip') S.hipRoof(x0, y0, w, d, z + H);
-      if (roof === 'flat') S.roofDressing(x0, y0, w, d, z + H, { plaster, props: roofProps });
+    house(x0, y0, w, d, opts = {}) {
+      // Built when the scene is done, so a house can see which tiles around it are walkable before
+      // it raises any part of itself (see raise below); its tiles stop being walkable now.
+      for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) heights.delete(key(x, y));
+      pending.push(() => buildHouse(x0, y0, w, d, opts));
     },
     /**
      * A flat roof's parapet round the block's edge, and a few things on the roof (chimneys, a
      * Moonshine basin, a water tank, a hatch, a pot), chosen and placed by the block's position.
+     * edges: which edges get a parapet (default all four); rail: the south edge an iron railing on a
+     * curb instead (a roof terrace); kinds: the things to choose from.
      */
-    roofDressing(x0, y0, w, d, z, { plaster = 'white', props = true } = {}) {
+    roofDressing(x0, y0, w, d, z, { plaster = 'white', props = true, edges = 'nsew', rail = false, kinds = null } = {}) {
       for (let x = x0; x < x0 + w; x++) {
-        add(T, `parapet_${plaster}_n`, x, y0, z, 1, 1, 1);
-        add(T, `parapet_${plaster}_s`, x, y0 + d - 1, z, 1, 1, 1);
+        if (edges.includes('n')) add(T, `parapet_${plaster}_n`, x, y0, z, 1, 1, 1);
+        if (edges.includes('s')) add(T, rail ? 'rail_s' : `parapet_${plaster}_s`, x, y0 + d - 1, z, 1, 1, 1);
       }
       for (let y = y0; y < y0 + d; y++) {
-        add(T, `parapet_${plaster}_w`, x0, y, z, 1, 1, 1);
-        add(T, `parapet_${plaster}_e`, x0 + w - 1, y, z, 1, 1, 1);
+        if (edges.includes('w')) add(T, `parapet_${plaster}_w`, x0, y, z, 1, 1, 1);
+        if (edges.includes('e')) add(T, `parapet_${plaster}_e`, x0 + w - 1, y, z, 1, 1, 1);
       }
       if (!props || w * d < 2) return;
-      const kinds = ['roof_chimney_0', 'roof_basin', 'roof_tank', 'roof_chimney_1', 'roof_hatch', 'pot_geranium', 'roof_basin'];
+      const list = kinds ?? ['roof_chimney_0', 'roof_basin', 'roof_tank', 'roof_chimney_1', 'roof_hatch', 'pot_geranium', 'roof_basin'];
       const n = Math.min(4, 1 + Math.floor((w * d) / 6));
       const used = new Set();
       for (let i = 0; i < n; i++) {
         // Prefer tiles off the parapet's line when the roof is big enough to have any.
-        const ix = w > 2 ? 1 + Math.floor(hash(x0, y0, 11 + i) * (w - 2)) : Math.floor(hash(x0, y0, 11 + i) * w);
+        let k = list[Math.floor(hash(x0 + i, y0, 31) * list.length)];
+        const two = k === 'roof_pergola' || k === 'roof_washing';
+        const wide = two ? w - 1 : w;
+        if (wide < 1) k = 'pot_geranium';
+        const ix = wide > 2 ? 1 + Math.floor(hash(x0, y0, 11 + i) * (wide - 2)) : Math.floor(hash(x0, y0, 11 + i) * Math.max(1, wide));
         const iy = d > 2 ? 1 + Math.floor(hash(x0, y0, 23 + i) * (d - 2)) : Math.floor(hash(x0, y0, 23 + i) * d);
-        if (used.has(`${ix},${iy}`)) continue;
-        used.add(`${ix},${iy}`);
-        add(T, kinds[Math.floor(hash(x0 + i, y0, 31) * kinds.length)], x0 + ix, y0 + iy, z);
+        const cells = (two && wide >= 1) ? [`${ix},${iy}`, `${ix + 1},${iy}`] : [`${ix},${iy}`];
+        if (cells.some((c) => used.has(c))) continue;
+        cells.forEach((c) => used.add(c));
+        if (cells.length === 2) add(T, k, x0 + ix, y0 + iy, z, 2, 1); else add(T, two ? 'pot_geranium' : k, x0 + ix, y0 + iy, z);
       }
     },
     /** Terracotta hipped roofs over a block, in pieces of at most 6×6. */
@@ -276,6 +473,7 @@ export function isoScene() {
      * floor, so it would show through (the seam between two terraces at one height, say).
      */
     done() {
+      while (pending.length) pending.shift()();
       return out.filter((d) => {
         if (!d.face) return true;
         const [dir, x, y, top] = d.face;

@@ -31,9 +31,7 @@ const ALLOWED = 0;
 // Maps (or `map (label)`) the builders are still filling: expected to fail
 // until then, so the tier stays green. When yours passes, Playwright reports
 // it as "expected to fail, but passed": take it off this list.
-const PENDING = new Set([
-  'goat_path', // the art task's rebuild (Act 2's other outdoor maps are filled)
-]);
+const PENDING = new Set([]);
 
 const only = process.env.VOID_MAPS ? process.env.VOID_MAPS.split(',') : null;
 

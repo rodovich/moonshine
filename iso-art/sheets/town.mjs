@@ -75,19 +75,46 @@ export default {
     // Water along a quay wall to its north or west: darker in the wall's shadow, the stone reflected.
     for (const e of ['n', 'w']) for (let i = 0; i < 3; i++) out.push(floor(`water_${e}_${i}`, () => T.water({ t: i / 3, edge: e })));
 
-    // ---- Walls in each plaster
+    // ---- Walls in each plaster, and in its second house (`<plaster>2`: square heads, stone dressings)
     for (const [name, P] of Object.entries(T.PLASTERS)) {
-      out.push(split(`w_${name}_plain`, () => facade('s', STOREY, 'plain', { wall: P.wall }), { [`w_${name}_s_plain`]: left, [`w_${name}_e_plain`]: right }, { trimTop: true, fp: [1, 1], h: 96 }));
-      for (const k of S_KINDS) out.push(piece(`w_${name}_s_${k}`, 's', STOREY, k, P, 0.2));
-      for (const k of E_KINDS) out.push(piece(`w_${name}_e_${k}`, 'e', STOREY, k, P, 0.2));
-      out.push(split(`u_${name}_plain`, () => facade('s', STOREY, 'plain', { wall: P.wall, plinth: 0 }), { [`u_${name}_s_plain`]: left, [`u_${name}_e_plain`]: right }, { trimTop: true, fp: [1, 1], h: 96 }));
-      for (const k of U_S) out.push(piece(`u_${name}_s_${k}`, 's', STOREY, k, P, 0));
-      for (const k of U_E) out.push(piece(`u_${name}_e_${k}`, 'e', STOREY, k, P, 0));
-      out.push(split(`c_${name}`, () => facade('s', 1, 'plain', { wall: P.wall, plinth: 0 }), { [`c_${name}_s`]: left, [`c_${name}_e`]: right }, { trimTop: true, fp: [1, 1], h: 40 }));
+      for (const v of ['', '2']) {
+        const pn = name + v, o = { plaster: name, v2: v === '2' };
+        const seed = Object.keys(T.PLASTERS).indexOf(name) * 2 + (v ? 1 : 0) + 3;
+        const wall = (fn, face, h, k, upper) => split(fn, () => T.townFacade(face, h, k, { ...o, upper, seed }), { [fn]: face === 's' ? left : right }, { trimTop: true, fp: [1, 1], h: Math.round(h * 40) });
+        out.push(split(`w_${pn}_plain`, () => T.townFacade('s', STOREY, 'plain', o), { [`w_${pn}_s_plain`]: left, [`w_${pn}_e_plain`]: right }, { trimTop: true, fp: [1, 1], h: 96 }));
+        for (const k of [...S_KINDS, 'patch']) out.push(wall(`w_${pn}_s_${k}`, 's', STOREY, k, false));
+        for (const k of [...E_KINDS, 'patch']) out.push(wall(`w_${pn}_e_${k}`, 'e', STOREY, k, false));
+        out.push(split(`u_${pn}_plain`, () => T.townFacade('s', STOREY, 'plain', { ...o, upper: true }), { [`u_${pn}_s_plain`]: left, [`u_${pn}_e_plain`]: right }, { trimTop: true, fp: [1, 1], h: 96 }));
+        for (const k of [...U_S, 'patch']) out.push(wall(`u_${pn}_s_${k}`, 's', STOREY, k, true));
+        for (const k of U_E) out.push(wall(`u_${pn}_e_${k}`, 'e', STOREY, k, true));
+        // An attic course (40 px) to raise a house's parapet a step: plain, and with a small square vent.
+        out.push(split(`c_${pn}`, () => T.townFacade('s', 1, 'plain', { ...o, upper: true }), { [`c_${pn}_s`]: left, [`c_${pn}_e`]: right }, { trimTop: true, fp: [1, 1], h: 40 }));
+        out.push(wall(`c_${pn}_s_vent`, 's', 1, 'vent', true));
+      }
+      // Cornices crowning each house's wall (drawn over its top storey's faces), in its dressings' color.
+      for (const v of ['', '2']) for (const st of ['a', 'b', 'c']) {
+        const trim = v ? T.PLASTERS2[name].trim : T.TRIM1[name];
+        out.push(split(`cornice_${name}${v}_${st}`, () => union(T.cornice(st, 's', { trim }), T.cornice(st, 'e', { trim })), { [`cornice_${name}${v}_${st}_s`]: left, [`cornice_${name}${v}_${st}_e`]: right }, { fp: [1, 1], h: Math.round(T.CORNICE_H[st] * 40) }));
+      }
       out.push(floor(`roof_${name}`, () => T.roofTopFor(P.wall)));
       for (const e of ['n', 's', 'e', 'w']) out.push(arch(`parapet_${name}_${e}`, () => T.roofParapet(e, P.wall), [1, 1], 16));
     }
-    out.push(split('retain', () => retainingWall(1), { retain_s: left, retain_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
+    // ---- Wall dressings over the faces (iso-kit's house() places them): quoins at a house's corners
+    // (g: a ground storey above its plinth, u: an upper storey, c: an attic course), a downpipe on the
+    // line between two houses, a vine, a wall lamp.
+    const B = T.BAND.h;
+    for (const [k, z0, z1, h] of [['g', 0.2, 2.4 - B, 96], ['u', 0, 2.4 - B, 96], ['c', 0, 1 - B, 40]]) {
+      out.push(split(`quoin_se_${k}`, () => T.quoins('se', { z0, z1 }), { [`quoin_se_${k}_s`]: left, [`quoin_se_${k}_e`]: right }, { fp: [1, 1], h }));
+      out.push(split(`quoin_sw_${k}`, () => T.quoins('sw', { z0, z1 }), { [`quoin_sw_${k}`]: left }, { fp: [1, 1], h }));
+      out.push(split(`quoin_ne_${k}`, () => T.quoins('ne', { z0, z1 }), { [`quoin_ne_${k}`]: right }, { fp: [1, 1], h }));
+    }
+    for (const [n, o, h] of [['dpipe_96', {}, 96], ['dpipe_top_96', { top: true }, 96], ['dpipe_foot_96', { foot: true }, 96], ['dpipe_foot_top_96', { foot: true, top: true }, 96], ['dpipe_40', { h: 1 }, 40], ['dpipe_top_40', { h: 1, top: true }, 40]]) {
+      out.push(split(n, () => T.downpipe({ h: 2.4, ...o }), { [n]: left }, { fp: [1, 1], h }));
+    }
+    out.push(split('vine_root', () => T.wallVine({ root: true, seed: 5 }), { vine_root: left }, { fp: [1, 1], h: 96 }));
+    out.push(split('vine_up', () => T.wallVine({ root: false, seed: 8 }), { vine_up: left }, { fp: [1, 1], h: 96 }));
+    out.push(split('wall_lamp', () => T.wallLamp(), { wall_lamp: left }, { fp: [1, 1], h: 96 }), split('wall_lamp_lit', () => T.wallLamp({ lit: true }), { wall_lamp_lit: left }, { fp: [1, 1], h: 96 }));
+    out.push(split('retain',() => retainingWall(1), { retain_s: left, retain_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
     out.push(split('quay', () => T.quayWall(1), { quay_s: left, quay_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
 
     // ---- Roofs and domes
@@ -121,6 +148,10 @@ export default {
     // ---- On flat roofs (house() scatters them): chimneys, a Moonshine basin, a water tank, a hatch.
     out.push(prop('roof_chimney_0', () => T.roofChimney({ seed: 1 }), [1, 1], 54), prop('roof_chimney_1', () => T.roofChimney({ seed: 5 }), [1, 1], 54));
     out.push(prop('roof_basin', () => T.roofBasin(), [1, 1], 8), prop('roof_tank', () => T.roofTank(), [1, 1], 46), prop('roof_hatch', () => T.roofHatch(), [1, 1], 7));
+    out.push(prop('roof_room', () => T.roofRoom(), [1, 1], 62), prop('roof_room_green', () => T.roofRoom({ door: '#4a7048' }), [1, 1], 62));
+    out.push(prop('roof_pergola', () => T.roofPergola(), [2, 1], 66), prop('roof_washing', () => T.roofWashing(), [2, 1], 52));
+    out.push(prop('roof_stack', () => T.roofStack(), [1, 1], 82), prop('roof_stack_low', () => T.roofStack({ h: 1.1 }), [1, 1], 58));
+    for (const e of ['n', 's', 'e', 'w']) out.push(prop(`rail_${e}`, () => T.roofRail(e), [1, 1], 36, { shadow: false }));
     // ---- The walls beside a flight of steps, sloping with it, and the newel posts at their ends.
     out.push(arch('flight_side', () => T.flightSide(), [1, 1], 110, { shadow: false }));
     out.push(arch('flight_side_foot', () => T.flightSide({ foot: true }), [1, 1], 70, { shadow: false }));
