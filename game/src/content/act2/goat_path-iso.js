@@ -105,9 +105,15 @@ function backdrop(g, kit) {
     return views.some((r) => sx > r[0] && sx < r[2] && sy > r[1] && sy < r[3]);
   };
   for (let y = -40; y < 70; y++) for (let x = -50; x < 50; x++) {
-    if (isQuay(x, y) && x >= W && seen(x, y, 0)) { kit.add(list, 'town', `pave${(x + y) % 3 ? '' : '2'}_${y % 2 ? 's' : 'n'}${x % 2 ? 'e' : 'w'}`, x, y, 0, 1, 1, 0); continue; }
+    if (isQuay(x, y) && x >= W && seen(x, y, 0)) {
+      kit.add(list, 'town', `pave${(x + y) % 3 ? '' : '2'}_${y % 2 ? 's' : 'n'}${x % 2 ? 'e' : 'w'}`, x, y, 0, 1, 1, 0);
+      // The quay's wall down to the sea along its south edge, past the map as on it.
+      if (!isQuay(x, y + 1)) kit.column(list, 'town', x, y, SEA, [['quay_s', 40]], [], null);
+      continue;
+    }
     if (x >= 3 && y < 38) continue; // the island: always under its ground
-    if (isQuay(x, y)) continue;
+    // (Under the quay too: its stone hides the water, except at the hairline where the quay
+    // wall's foot meets the sea, which would otherwise show the sky.)
     if (seen(x, y, SEA)) kit.add(list, 'town', water(x, y), x, y, SEA, 1, 1, 0);
   }
   for (const f of BACK) {
