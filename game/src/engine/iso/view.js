@@ -202,6 +202,84 @@ export class IsoView {
     return c;
   }
 
+  // The no-black check (tests/iso-void.spec.js; also handy from the console:
+  // moonshine.view.voidSurvey(moonshine.world)). Puts Cheryl on every tile
+  // she can reach from where she stands, snaps the camera, and draws the
+  // scene twice with two void colors: pixels that differ show the void.
+  // Returns { tiles, views: [{ cam, tiles, uncovered }], worst: [{ x, y, png }] }
+  // (the worst views with the void in magenta).
+  voidSurvey(world, { shots = 3 } = {}) {
+    const r = this.renderer;
+    const p = world.player;
+    const m = world.map;
+    const saved = { x: p.x, y: p.y, fromX: p.fromX, fromY: p.fromY, cam: world.cam, camF: world.camF };
+    const seen = new Set([`${p.x},${p.y}`]);
+    const queue = [[p.x, p.y]];
+    for (let i = 0; i < queue.length; i++) {
+      const [x, y] = queue[i];
+      if (i > 0 && world.isExit(x, y)) continue; // she leaves the map there
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const k = `${nx},${ny}`;
+        if (seen.has(k) || !m.inBounds(nx, ny) || m.solid(nx, ny)) continue;
+        seen.add(k);
+        queue.push([nx, ny]);
+      }
+    }
+    const mk = () => { const c = document.createElement('canvas'); c.width = ISO_W; c.height = ISO_H; return c.getContext('2d', { willReadFrequently: true }); };
+    const a = mk();
+    const b = mk();
+    const draw = (ctx, color) => { r.voidColor = color; r.draw(ctx, world); };
+    const views = new Map();
+    try {
+      for (const [x, y] of queue) {
+        p.x = p.fromX = x;
+        p.y = p.fromY = y;
+        world.snapCamera();
+        // (A first draw puts her there: the cut-away works from where she was last drawn.)
+        draw(a, '#ff00ff');
+        draw(a, '#ff00ff');
+        draw(b, '#00ff00');
+        const da = a.getImageData(0, 0, ISO_W, ISO_H).data;
+        const db = b.getImageData(0, 0, ISO_W, ISO_H).data;
+        let n = 0;
+        const box = [ISO_W, ISO_H, -1, -1]; // where on screen (x0, y0, x1, y1)
+        for (let i = 0; i < da.length; i += 4) {
+          if (Math.abs(da[i + 1] - db[i + 1]) <= 8 && Math.abs(da[i] - db[i]) <= 8) continue;
+          n++;
+          const px = (i / 4) % ISO_W;
+          const py = Math.floor(i / 4 / ISO_W);
+          box[0] = Math.min(box[0], px); box[1] = Math.min(box[1], py);
+          box[2] = Math.max(box[2], px); box[3] = Math.max(box[3], py);
+        }
+        const key = `${world.cam.x},${world.cam.y}`;
+        const v = views.get(key) || { cam: { ...world.cam }, tiles: [], uncovered: 0, box: null, at: null };
+        v.tiles.push(`${x},${y}`);
+        if (n > v.uncovered) { v.uncovered = n; v.at = [x, y]; v.box = box; }
+        views.set(key, v);
+      }
+      // The worst views, and the least bad (small gaps show best there).
+      const showing = [...views.values()].filter((v) => v.uncovered > 0).sort((u, v) => v.uncovered - u.uncovered);
+      const chosen = showing.length > shots ? [...showing.slice(0, shots), showing[showing.length - 1]] : showing;
+      const worst = chosen.map((v) => {
+        [p.x, p.y] = v.at;
+        p.fromX = p.x;
+        p.fromY = p.y;
+        world.snapCamera();
+        draw(a, '#ff00ff');
+        draw(a, '#ff00ff');
+        return { x: p.x, y: p.y, uncovered: v.uncovered, png: a.canvas.toDataURL('image/png') };
+      });
+      return { tiles: queue.length, views: [...views.values()].map(({ at, ...v }) => v), worst };
+    } finally {
+      r.voidColor = null;
+      Object.assign(p, { x: saved.x, y: saved.y, fromX: saved.fromX, fromY: saved.fromY });
+      world.cam = saved.cam;
+      world.camF = saved.camF;
+    }
+  }
+
   playerScreenY(world) {
     const p = world.player;
     const q = this.renderer.worldToMap(world, p.px + TILE / 2, p.py + TILE / 2);

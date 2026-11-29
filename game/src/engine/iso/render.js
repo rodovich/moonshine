@@ -224,9 +224,12 @@ export class IsoRenderer {
     const cy = world.cam.y - Math.round(sy * 2.5);
     this.cx = cx;
     this.cy = cy;
-    const bg = world.mapDef.background ? colorOf(world.mapDef.background) : '#000000';
+    // The void: black, or the map's background color. (The no-black check
+    // sets voidColor to tell what nothing covers.)
+    const bg = this.voidColor || (world.mapDef.background ? colorOf(world.mapDef.background) : '#000000');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, ISO_W, ISO_H);
+    this.drawBackdrop(ctx, world, ms);
 
     // What to draw: cells, entities, slabs, each with a depth key.
     const items = [];
@@ -328,6 +331,9 @@ export class IsoRenderer {
     let hidden = false;
     let drawnPlayer = false;
     let shadowsDone = !scene;
+    // Floors bleed a pixel up and down under everything, so the soft edges
+    // where two floor tiles meet don't let the void show through as a seam.
+    for (const it of items) if (it.type === 'd' && it.d.layer === 0 && !it.strip) this.drawBleed(ctx, it.d, ms);
     for (const it of items) {
       // Every cast shadow goes down after the floors and before anything
       // stands on them, so no floor tile paints over one.
@@ -365,6 +371,40 @@ export class IsoRenderer {
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
     for (const e of ghosts) this.drawGhost(ctx, e);
+  }
+
+  // Behind everything: the map's sky (iso.sky: a color, or [top, bottom]
+  // colors down the screen) and its backdrop (iso.backdrop: (g, kit) =>
+  // drawables, like a scene's, often beyond the map's edges: the town below,
+  // the open sea). Backdrop pieces don't take clicks or move the camera's bounds.
+  drawBackdrop(ctx, world, ms) {
+    const iso = world.mapDef.iso;
+    if (!iso) return;
+    let sky = iso.sky;
+    if (typeof sky === 'function') sky = safeCall(sky, world.api);
+    if (sky) {
+      if (Array.isArray(sky)) {
+        const gr = ctx.createLinearGradient(0, 0, 0, ISO_H);
+        sky.forEach((c, i) => gr.addColorStop(sky.length > 1 ? i / (sky.length - 1) : 0, colorOf(c)));
+        ctx.fillStyle = gr;
+      } else ctx.fillStyle = colorOf(sky);
+      ctx.fillRect(0, 0, ISO_W, ISO_H);
+    }
+    if (!iso.backdrop) return;
+    const key = JSON.stringify(world.state.flags);
+    if (!this.backdropCache || this.backdropCache.iso !== iso || this.backdropCache.key !== key) {
+      const list = (safeCall(iso.backdrop, world.api, sceneKit()) || []).map((d) => {
+        const fw = d.fw || 1;
+        const fd = d.fd || 1;
+        return { ...d, fw, fd, x0: Math.round(d.x - fw / 2), y0: Math.round(d.y - fd / 2), z: d.z || 0, layer: d.layer ?? 1 };
+      });
+      list.sort((a, b) => a.x0 + a.fw + a.y0 + a.fd - (b.x0 + b.fw + b.y0 + b.fd) || a.layer - b.layer);
+      this.backdropCache = { iso, key, list };
+    }
+    for (const d of this.backdropCache.list) {
+      const sheet = isoSheet(d.s);
+      if (sheet && sheet.ready) this.drawDrawable(ctx, d, ms, false, null, false);
+    }
   }
 
   screenY(world, it) {
@@ -550,7 +590,7 @@ export class IsoRenderer {
 
   // One drawable: its frame (or animation) with its anchor on the
   // footprint's center at its base height, its cast shadow first.
-  drawDrawable(ctx, d, ms, faded, strip = null) {
+  drawDrawable(ctx, d, ms, faded, strip = null, pickable = true) {
     const sheet = isoSheet(d.s);
     if (!sheet) return;
     const f = sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f);
@@ -571,7 +611,19 @@ export class IsoRenderer {
     ctx.globalAlpha = 1;
     d.topZ = d.z + (f.hpx || Math.max(0, f.ay - HH)); // how high it rises
     d.rect = { anchorX: f.ax, x: Math.round(x - f.ax), y: Math.round(y - f.ay), w: f.img.width, h: f.img.height, img: f.img, flip: false, scale: 1 };
-    if (!faded || d.layer < 0.1) this.hits.push({ type: 'd', d, rect: d.rect, strip });
+    if (pickable && (!faded || d.layer < 0.1)) this.hits.push({ type: 'd', d, rect: d.rect, strip });
+  }
+
+  drawBleed(ctx, d, ms) {
+    const sheet = isoSheet(d.s);
+    const f = sheet && (sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f));
+    if (!f) return;
+    const q = proj(d.x, d.y, d.z, this.ox);
+    const x = Math.round(q.x - this.cx - f.ax);
+    const y = Math.round(q.y - this.cy - f.ay);
+    if (x > ISO_W || y > ISO_H + 1 || x + f.img.width < 0 || y + f.img.height < -1) return;
+    ctx.drawImage(f.img, x, y - 1);
+    ctx.drawImage(f.img, x, y + 1);
   }
 
   // The shadow pass: drawables' and characters' cast shadows.
