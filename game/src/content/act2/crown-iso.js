@@ -9,7 +9,7 @@
 // the town below the parapet at -80; the stair down at x11-12.
 
 import { isoScene, STOREY } from '../iso-kit.js';
-import { stairWell, townBlocks, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, townSlope, ISLAND_SKY } from './iso-edges.js';
 import { composeCrown, CROWN_MOON_EYES } from './crown.js';
 
 const W = 24;
@@ -76,8 +76,8 @@ function backdrop() {
   // away on every side.
   townBlocks(B, { x0: 0, x1: W - 1, y0: 0, y1: 1, zTop: -100 });
   townBlocks(B, { x0: 0, x1: W - 1, y0: 15, y1: 16, zTop: -140 });
-  townBlocks(B, { x0: -10, x1: W + 9, y0: -10, y1: -1, zTop: -200 });
-  townBlocks(B, { x0: -10, x1: W + 9, y0: 17, y1: 28, zTop: -220 });
+  townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -12, zNear: -200, rise: -96 });
+  townSlope(B, { x0: -10, x1: W + 9, yNear: 17, yFar: 30, zNear: -220, rise: -96 });
   townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 16, zTop: -120 });
   townBlocks(B, { x0: -10, x1: -1, y0: 0, y1: 16, zTop: -120 });
   return B.done();

@@ -9,7 +9,7 @@
 // the stair up to the Square climbs 40 a row to 160 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBlocks, rockBeyond, seaBeyond, ISLAND_SKY } from './iso-edges.js';
+import { townBlocks, townSlope, rockBeyond, seaBeyond, ISLAND_SKY } from './iso-edges.js';
 import { composeBilge, BILGE_LAYOUT } from './bilge.js';
 
 const W = 32;
@@ -85,10 +85,9 @@ function backdrop() {
   const B = isoScene();
   // Under the lower houses in the map's last row, and the town below.
   townBlocks(B, { x0: 0, x1: W - 1, y0: 15, y1: 16, zTop: -140 });
-  townBlocks(B, { x0: 0, x1: W + 9, y0: 17, y1: 28, zTop: -200 });
-  // North: the town rising toward the Square.
-  townBlocks(B, { x0: 0, x1: W + 9, y0: -6, y1: -1, zTop: 360 });
-  townBlocks(B, { x0: 0, x1: W + 9, y0: -14, y1: -7, zTop: 560 });
+  townSlope(B, { x0: 0, x1: W + 9, yNear: 17, yFar: 30, zNear: -200, rise: -96 });
+  // North: the town rising toward the Square, row above row.
+  townSlope(B, { x0: 0, x1: W + 9, yNear: -1, yFar: -16, zNear: 288 });
   // East, toward the Harbor.
   townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 16, zTop: 192 });
   // West: the foot of the Goat Path's cliff, and the sea round it.

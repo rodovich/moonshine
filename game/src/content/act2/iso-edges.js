@@ -67,7 +67,10 @@ export function blocksBeyond(S, { x0, x1, y0, y1, zBase, zTop }) {
     for (let x = x0; x <= x1; x += 2) {
       const k = ((x * 5 + y * 3) % 6 + 6) % 6;
       const front = k % 2 ? 'w#' : '#w';
-      S.house(x, y, 2, 2, { z: zBase, storeys: storeys + (k === 3 ? 1 : 0), front, upper: front, side: 'w#', plaster: PLASTERS[k], roof: k % 3 === 1 ? 'hip' : 'flat' });
+      const n = storeys + (k === 3 ? 1 : 0);
+      // Windows on every storey, front and side (the art review: no blank walls).
+      const upper = Array.from({ length: n - 1 }, (_, i) => (i % 3 === 1 ? 'ww' : k % 2 ? 'w#' : '#w'));
+      S.house(x, y, 2, 2, { z: zBase, storeys: n, front, upper, side: 'ww', plaster: PLASTERS[k], roof: k % 3 === 1 ? 'hip' : 'flat' });
     }
   }
 }
@@ -80,6 +83,24 @@ export function blocksBeyond(S, { x0, x1, y0, y1, zBase, zTop }) {
  */
 export function townBlocks(S, { x0, x1, y0, y1, zTop }) {
   blocksBeyond(S, { x0, x1, y0, y1, zBase: zTop - 576, zTop });
+}
+
+/**
+ * A hillside of houses: rows of townBlocks two tiles deep, each row's roofs `rise` px above
+ * the row in front of it (north of it, when rising), so the houses step up or down the slope
+ * with their roofs and terraces showing between the rows (the art review), not one tall wall.
+ *   townSlope(S, { x0, x1, yNear, yFar, zNear, rise = 96 })
+ *   yNear: the row nearest the map (the first band starts there); yFar: the last row out
+ *   (above or below yNear); zNear: the first band's roof height.
+ */
+export function townSlope(S, { x0, x1, yNear, yFar, zNear, rise = 96 }) {
+  const dir = yFar < yNear ? -1 : 1;
+  for (let k = 0; ; k++) {
+    const a = yNear + dir * 2 * k;
+    if (dir < 0 ? a < yFar : a > yFar) break;
+    const y0 = dir < 0 ? a - 1 : a;
+    townBlocks(S, { x0, x1, y0, y1: y0 + 1, zTop: zNear + rise * k });
+  }
 }
 
 /** Open water over a rectangle of tiles at height z (the town kit's water, by position). */

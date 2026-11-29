@@ -12,7 +12,7 @@
 // eaves at -80.
 
 import { isoScene } from '../iso-kit.js';
-import { stairWell, townBlocks, rockBeyond, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, townSlope, rockBeyond, ISLAND_SKY } from './iso-edges.js';
 import { composeLampStreet } from './lamp_street.js';
 
 const W = 32;
@@ -80,11 +80,9 @@ function backdrop() {
   const B = isoScene();
   // Under the lower houses in the map's south rows, and the town going on down the hill.
   townBlocks(B, { x0: 0, x1: W - 1, y0: 14, y1: 15, zTop: -140 });
-  townBlocks(B, { x0: -10, x1: W + 9, y0: 16, y1: 27, zTop: -180 });
-  townBlocks(B, { x0: -10, x1: W + 9, y0: 28, y1: 39, zTop: -340 });
-  // North: the town rising toward the Crown.
-  townBlocks(B, { x0: -10, x1: W + 9, y0: -6, y1: -1, zTop: 360 });
-  townBlocks(B, { x0: -10, x1: W + 9, y0: -14, y1: -7, zTop: 560 });
+  townSlope(B, { x0: -10, x1: W + 9, yNear: 16, yFar: 39, zNear: -180, rise: -96 });
+  // North: the town rising toward the Crown, row above row.
+  townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -16, zNear: 288 });
   // East, where the street runs on: its houses.
   townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 15, zTop: 192 });
   // West: houses either side of the gate, and beyond the gate (rows 9-11) the bare rock
