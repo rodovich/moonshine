@@ -9,7 +9,7 @@
 // the stair up to the Square climbs 40 a row to 160 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond, townBelow } from './iso-edges.js';
+import { townBeyond, townBelow, townAbove, rockBeyond, seaBeyond, ISLAND_SKY } from './iso-edges.js';
 import { composeBilge, BILGE_LAYOUT } from './bilge.js';
 
 const W = 32;
@@ -74,13 +74,27 @@ function build() {
     S.prop('cistern', 'parapet_x_n', x, 14, 0); // on the quay's side of its tile
   }
   S.lowRoofs(0, 15, W, { z: -80 });
-  townBelow(S, { y: 15, w: W });
   // East, toward the Harbor: the town's lowest roofs.
   townBeyond(S, { side: 'east', x: W - 1, y0: 4, y1: 13 });
   return S;
 }
 
 const base = build();
+
+// What lies around the map, beyond its edges (iso.backdrop: drawn behind the scene, takes no
+// clicks, doesn't move the camera's bounds), with the sea and sky behind it all (iso.sky).
+function backdrop() {
+  const B = isoScene();
+  townBelow(B, { y: 15, w: W, bands: 4 });
+  townBeyond(B, { side: 'east', x: W - 1, y0: -8, y1: 3, z: 120, faces: false, bands: 4 });
+  townBeyond(B, { side: 'east', x: W - 1, y0: 14, y1: 25, z: -40, faces: false, bands: 4 });
+  townAbove(B, { y: 0, x0: -8, w: W + 16, z: 280, bands: 4 });
+  // West: the foot of the Goat Path's cliff, and the sea round it.
+  rockBeyond(B, { x0: -8, x1: -1, y0: -8, y1: 10, zAt: (x, y) => 80 + 40 * Math.max(0, -x - 1) + 20 * Math.max(0, 6 - y) });
+  seaBeyond(B, { x0: -8, x1: -1, y0: 11, y1: 25 });
+  return B.done();
+}
+const around = backdrop();
 const list = base.done().filter((d) => d.f !== 'none');
 // follows: the Bilge doesn't change in Act 2 (Act 4's flood stages and dry Bilge fall back to the converter).
-export const bilgeIso = { scene: () => list, floor: base.floorHeight(0), follows: [] };
+export const bilgeIso = { scene: () => list, floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around };

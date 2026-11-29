@@ -7,6 +7,7 @@
 // behind the terrace to 240.
 
 import { isoScene } from '../iso-kit.js';
+import { rockBeyond, seaBeyond, blocksBeyond, ISLAND_SKY } from './iso-edges.js';
 
 const W = 32;
 const H2 = 'act2_harbor';
@@ -67,4 +68,24 @@ const base = build();
 const list = base.done().map((d) => (d.s === H2 && d.f === 'persistence' ? { ...d, pick: 'ferry' } : d));
 // follows: the Harbor doesn't change in Act 2 (Act 5's risen Harbor falls back to the converter).
 // hide: the ferry's SNES sprite (the scene draws the Persistence itself).
-export const harborIso = { scene: () => list, floor: base.floorHeight(0), follows: [], hide: ['ferry_sprite'] };
+
+// What lies around the map, beyond its edges (iso.backdrop: drawn behind the scene, takes no
+// clicks, doesn't move the camera's bounds), with the sea and sky behind it all (iso.sky).
+function backdrop() {
+  const B = isoScene();
+  // The headland behind (north) and past the lighthouse (east), climbing away from the quay.
+  rockBeyond(B, { x0: -8, x1: 39, y0: -8, y1: -1, zAt: (x, y) => 280 + 40 * Math.min(4, -y) });
+  rockBeyond(B, { x0: 32, x1: 39, y0: 0, y1: 8, zAt: (x, y) => 240 - 20 * y });
+  // West, toward the Bilge: the harbor front goes on, its houses against the rock and the quay
+  // in front of them, to the quay's edge.
+  blocksBeyond(B, { x0: -10, x1: -1, y0: -2, y1: 3, zBase: 0, zTop: 192 });
+  B.floor(-10, 4, 10, 5, { kind: 'pave' });
+  for (let x = -10; x < 0; x++) { B.column(x, 9, -40, [['quay_s', 40]], [], ['pave_nw', 0]); B.prop('town', 'lip_x', x, 9, 0); }
+  // The sea all round the front.
+  seaBeyond(B, { x0: -10, x1: -1, y0: 10, y1: 25 });
+  seaBeyond(B, { x0: 32, x1: 39, y0: 9, y1: 25 });
+  seaBeyond(B, { x0: 0, x1: 31, y0: 20, y1: 25 });
+  return B.done();
+}
+const around = backdrop();
+export const harborIso = { scene: () => list, floor: base.floorHeight(0), follows: [], hide: ['ferry_sprite'], sky: ISLAND_SKY, backdrop: () => around };
