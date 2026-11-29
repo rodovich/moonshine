@@ -153,7 +153,10 @@ function scene(g) {
   add(C, grate ? `well_grate_${grate}` : 'well', 9, 16, 0, 2, 2);
   add(C, am || f('kid.hasTimer') ? 'pots_bare' : 'hurdle', 12, 17, 0, 3, 1);
   add(C, 'bench', 16, 12, 0, 2, 1);
-  for (const [x, y, i] of [[1, 21, 0], [18, 21, 1], [1, 23, 2], [2, 23, 0], [18, 23, 1]]) add(C, `geraniums_${i}`, x, y, 0);
+  for (const [x, y, i] of [[1, 21, 0], [1, 23, 2], [2, 23, 0], [18, 23, 1]]) add(C, `geraniums_${i}`, x, y, 0);
+  // The pot at (18, 21) would hide behind the low east wall, so it stands on the wall's coping
+  // instead (art task's suggestion); clicks on it reach its hotspot, which stays at (18, 21).
+  out.push({ s: C, f: 'geraniums_1', x: 19.5, y: 21.5, z: 40, fw: 1, fd: 1, layer: 1, pick: 'geranium_18_21' });
   // Wedged at the top of the Squeeze, over rows 23-24 as on the SNES map, so (15-16, 22) stays clear in front of it.
   if (!(am || f('piano.gone'))) add(C, 'piano', 15, 23, 0, 2, 2);
 
