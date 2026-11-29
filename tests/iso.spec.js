@@ -205,6 +205,28 @@ test.describe('isometric view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a click high on a building\'s face reaches the hotspot on its front tile', async ({ page }) => {
+    // The Goat Path's shack (4×4): its door is painted on the front row's tile x 3, the window on x 4.
+    const errors = await boot(page, '?view=iso&map=goat_path&x=2&y=16&flags=act1.moonrise,act2.started&seed=3');
+    await waitIdle(page);
+    await waitFor(page, () => { const g = window.moonshine; return g.view.renderer.sceneReady(g.world) && !g.view.loading() && g.view.renderer.hits.some((h) => h.type === 'd' && h.d.f === 'mott_shack'); }, null, 15000);
+    const r = await page.evaluate(() => {
+      const g = window.moonshine;
+      const ren = g.view.renderer;
+      const shack = ren.hits.find((h) => h.type === 'd' && h.d.f === 'mott_shack');
+      const yF = shack.d.y0 + shack.d.fd - 1;
+      // The middle of a front-row tile's south face, on screen.
+      const faceX = (x) => (x - yF - 0.5) * 32 + ren.ox - g.world.cam.x;
+      // The face's foot: its front edge at the piece's base height (z), on screen.
+      const foot = (x) => (x + 0.5 + yF + 1) * 16 - shack.d.z - g.world.cam.y;
+      const at = (x) => [12, 24, 36, 48, 60].map((up) => { const k = g.view.pick(g.world, faceX(x), foot(x) - up); return k.entity ? k.entity.id : `(${k.tx},${k.ty})`; });
+      return { door: at(3), window: at(4) };
+    });
+    expect(new Set(r.door)).toEqual(new Set(['shack_door']));
+    expect(new Set(r.window)).toEqual(new Set(['shack_window']));
+    expect(errors).toEqual([]);
+  });
+
   test('clicks reach a character behind a scene piece, and pass through a piece\'s clear pixels', async ({ page }) => {
     // The Counting Woman on the Hundred Steps, the top step of the flight in front of her.
     const errors = await boot(page, '?view=iso&map=hundred_steps&x=11&y=18&flags=act1.moonrise,act2.started,n.stepsArrived,piano.slid,movers.met&items=guidebook&seed=3');
