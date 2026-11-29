@@ -9,7 +9,7 @@
 // roofs below the south edge at -80; the stair down at x11-12.
 
 import { isoScene } from '../iso-kit.js';
-import { townBeyond, townBelow, townAbove, stairWell, blocksBeyond, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, townSlope, ISLAND_SKY } from './iso-edges.js';
 import { composeSquare } from './square.js';
 
 const W = 24;
@@ -36,8 +36,12 @@ function build(g) {
 
   // ---- North: the Shop, two houses, the Mayor's office (square.js's calls), the lamps.
   S.replay(calls, (c) => (c.fn === 'house' ? HOUSE_ISO[c.args[0]] : {}));
-  // The arch between the houses: a one-storey block over the passage, open beneath.
-  S.house(11, 0, 2, 4, { front: 'AA', plaster: 'ochre', roof: 'flat' });
+  // The arch between the houses, at the passage's far end (rows 0-1), the passage open to the
+  // sky in front of it. While the piano is wedged in the arch (the piano_arch object, x11-12,
+  // rows 0-1), the houses either side would hide it, so the scene draws its back end at the
+  // passage's mouth, where the Square can see it, and clicks on it reach the object.
+  S.house(11, 0, 2, 2, { front: 'AA', plaster: 'ochre', roof: 'flat' });
+  if (!flag('piano.slid')) S.add('piano', 'piano_back', 11, 2, 0, 2, 2, 1);
   S.floor(11, 0, 2, 4, { kind: 'pave_shade' });
   // The Shop window (the straw hat, then the Keeper's telescope), and the Mayor's door and plaque.
   S.prop(LM, flag('window.telescope') ? 'shopfront_scope' : 'shopfront_hat', 6, 3, 0, 2, 1);
@@ -63,13 +67,12 @@ function build(g) {
   }
   S.lowRoofs(0, 17, W, { z: -80, skip: [11, 12] });
   stairWell(S, { xs: [11, 12], rows: [[16, 0], [17, -40]] });
-  // The town beyond the square's east and west sides.
-  townBeyond(S, { side: 'east', x: W - 1, y0: 4, y1: 15 });
   for (const x of [11, 12]) { S.stairs(x, 16, { dir: 'down', z: 0 }); S.stairs(x, 17, { dir: 'down', z: -40 }); }
 
   // The landmark fronts replace the town kit's faces where they stand.
   const fronts = [[6, 3], [7, 3], [19, 3], [20, 3]];
-  return { S, list: S.done().filter((d) => !isFace(d, fronts, 0)) };
+  const list = S.done().filter((d) => !isFace(d, fronts, 0)).map((d) => (d.s === 'piano' ? { ...d, pick: 'piano_arch' } : d));
+  return { S, list };
 }
 
 
@@ -77,15 +80,18 @@ function build(g) {
 // clicks, doesn't move the camera's bounds), with the sea and sky behind it all (iso.sky).
 function backdrop() {
   const B = isoScene();
-  townBelow(B, { y: 17, w: W, bands: 4 });
-  townBeyond(B, { side: 'east', x: W - 1, y0: -8, y1: 25, z: -40, faces: false, bands: 4 });
-  // West: houses lining the square's west side, then the town going down the hill.
-  blocksBeyond(B, { x0: -4, x1: -1, y0: -2, y1: 15, zBase: -120, zTop: 192 });
-  townBeyond(B, { side: 'west', x: -4, y0: -8, y1: 25, z: -40, bands: 3 });
-  townAbove(B, { y: 0, x0: -8, w: W + 16, z: 200, bands: 4 });
+  // Under the lower houses in the map's last row, and the town below toward the Bilge.
+  townBlocks(B, { x0: 0, x1: W - 1, y0: 17, y1: 18, zTop: -140 });
+  townSlope(B, { x0: -10, x1: W + 9, yNear: 19, yFar: 32, zNear: -200, rise: -96 });
+  // North: the town rising behind the Square, up toward the Crown and the Steps, row above row.
+  townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -16, zNear: 288 });
+  // East and west: the houses round the Square, then the town.
+  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 18, zTop: 192 });
+  townBlocks(B, { x0: -10, x1: -1, y0: 0, y1: 18, zTop: 192 });
   return B.done();
 }
 const around = backdrop();
 const base = build(null);
 // follows: the flags this scene shows (none: the Square's own map doesn't change in Act 2).
-export const squareIso = { scene: (g) => build(g).list, floor: base.S.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around };
+// hide: the wedged piano's own sprite, while the scene draws it at the passage's mouth.
+export const squareIso = { scene: (g) => build(g).list, floor: base.S.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around, hide: (g) => (g && g.flag && g.flag('piano.slid') ? [] : ['piano_arch']) };

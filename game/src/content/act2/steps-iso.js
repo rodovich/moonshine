@@ -13,7 +13,7 @@
 // (x6-7, rows 0-6) up to Lamp Street, 1120 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBelow, townAbove, blocksBeyond, ISLAND_SKY } from './iso-edges.js';
+import { townBlocks, townSlope, ISLAND_SKY } from './iso-edges.js';
 import { composeSteps, STEPS_LAYOUT } from './steps.js';
 
 const W = 16;
@@ -76,7 +76,11 @@ function build(g) {
   for (const [fx, y0, y1] of FLIGHTS) {
     for (let y = y0; y <= y1; y++) {
       const z = stairZ(y0, y);
-      for (const x of [fx, fx + 1]) S.stairs(x, y, { dir: 'down', z });
+      for (const x of [fx, fx + 1]) {
+        S.stairs(x, y, { dir: 'down', z });
+        // Stone under each step tile, so no sky shows through the art's edge between steps.
+        S.add('town', 'pave_nw', x, y, z - 40, 1, 1, 0);
+      }
       if (y > y0 || y0 === 0) {
         const foot = FOOT[y0];
         const courses = (n) => Array.from({ length: n }, () => ['retain_e', 40]);
@@ -89,6 +93,14 @@ function build(g) {
         S.column(fx + 2, y, base - m * 40, last ? Array.from({ length: m }, () => ['retain_s', 40]) : [], [], null);
         for (const x of [fx - 1, fx + 2]) S.add('town', last ? 'flight_side_foot' : 'flight_side', x, y, base, 1, 1, 1);
         void n;
+      } else {
+        // The flight's head row: under the newel posts, wall courses from the foot up to the
+        // landing (the art review's sky slot under landing 2).
+        const foot = FOOT[y0];
+        const m = Math.max(0, Math.ceil((z - foot) / 40));
+        const faces = (f) => Array.from({ length: m }, () => [f, 40]);
+        S.column(fx - 1, y, z - m * 40, faces('retain_s'), faces('retain_e'), ['pave_nw', z]);
+        S.column(fx + 2, y, z - m * 40, faces('retain_s'), [], ['pave_nw', z]);
       }
     }
     // Newel posts where the walls meet the landing at the flight's head.
@@ -150,15 +162,17 @@ function floorOf() {
 // the top; the roofs below the arch into the Square.
 function backdrop() {
   const B = isoScene();
-  // Each stretch of the hill: its rows, the landing below it, and the roofs' height (two storeys
-  // over the landing beside it).
-  for (const [y0, y1, zBase, zTop] of [[-8, 9, 600, 1032], [10, 19, 360, 792], [20, 29, 0, 552], [30, 49, -120, 192]]) {
-    blocksBeyond(B, { x0: W, x1: W + 9, y0, y1, zBase, zTop });
-    blocksBeyond(B, { x0: -10, x1: -1, y0, y1, zBase, zTop });
+  // Each stretch of the hill beside the Steps: its rows and its roofs' height (two storeys over
+  // the landing beside it); the walls run far down.
+  for (const [y0, y1, zTop] of [[-8, 9, 1032], [10, 19, 792], [20, 29, 552], [30, 43, 192]]) {
+    townBlocks(B, { x0: W, x1: W + 9, y0, y1, zTop });
+    townBlocks(B, { x0: -10, x1: -1, y0, y1, zTop });
   }
-  townAbove(B, { y: 0, x0: -8, w: W + 16, z: 1240, bands: 4 });
-  B.lowRoofs(0, 42, W, { z: -80 });
-  townBelow(B, { y: 42, w: W, bands: 4 });
+  // Above the top: Lamp Street's houses and the town rising on.
+  townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -12, zNear: 1312 });
+  // Below the arch: the town going on down toward the Square.
+  // (Its first row's roofs meet the foot of the south wall, at -120, so no sky shows between.)
+  townSlope(B, { x0: -10, x1: W + 9, yNear: 42, yFar: 55, zNear: -120, rise: -96 });
   return B.done();
 }
 const around = backdrop();

@@ -9,7 +9,7 @@
 // the town below the parapet at -80; the stair down at x11-12.
 
 import { isoScene, STOREY } from '../iso-kit.js';
-import { townBeyond, townBelow, townAbove, stairWell, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, townSlope, ISLAND_SKY } from './iso-edges.js';
 import { composeCrown, CROWN_MOON_EYES } from './crown.js';
 
 const W = 24;
@@ -52,8 +52,6 @@ function build(g) {
   }
   S.lowRoofs(0, 15, W, { z: -80, skip: [11, 12] });
   stairWell(S, { xs: [11, 12], rows: [[14, 0], [15, -40]] });
-  // The summit looks out over the town on both sides.
-  townBeyond(S, { side: 'east', x: W - 1, y0: 7, y1: 13 });
   for (const x of [11, 12]) { S.stairs(x, 14, { dir: 'down', z: 0 }); S.stairs(x, 15, { dir: 'down', z: -40 }); }
 
   // ---- Lamps, benches, pots (crown.js's own calls).
@@ -74,10 +72,14 @@ function build(g) {
 // clicks, doesn't move the camera's bounds), with the sea and sky behind it all (iso.sky).
 function backdrop() {
   const B = isoScene();
-  townBelow(B, { y: 15, w: W, bands: 4 });
-  townBeyond(B, { side: 'east', x: W - 1, y0: -8, y1: 23, z: -40, faces: false, bands: 4 });
-  townBeyond(B, { side: 'west', x: 0, y0: -8, y1: 23, z: -40, bands: 4 });
-  townAbove(B, { y: 0, x0: -8, w: W + 16, z: -120, step: -80, bands: 4 });
+  // The summit: under the lower houses in the map's first and last rows, and the town falling
+  // away on every side.
+  townBlocks(B, { x0: 0, x1: W - 1, y0: 0, y1: 1, zTop: -100 });
+  townBlocks(B, { x0: 0, x1: W - 1, y0: 15, y1: 16, zTop: -140 });
+  townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -12, zNear: -200, rise: -96 });
+  townSlope(B, { x0: -10, x1: W + 9, yNear: 17, yFar: 30, zNear: -220, rise: -96 });
+  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 16, zTop: -120 });
+  townBlocks(B, { x0: -10, x1: -1, y0: 0, y1: 16, zTop: -120 });
   return B.done();
 }
 const around = backdrop();
