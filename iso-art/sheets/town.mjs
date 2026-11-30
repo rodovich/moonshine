@@ -25,6 +25,8 @@
 //   Roof props: roof_chimney_0/1, roof_basin, roof_tank, roof_hatch (house() scatters them on flat roofs)
 //   Flight walls: flight_side (1×1, beside a stairs tile: origin 40 px below the flight's low edge, top sloping with the flight,
 //     a parapet on it), flight_side_foot (the flight's last tile, origin at its low edge), flight_newel (a post at a wall's end)
+//   Supports (40 px courses, stacked by S.foundation): rubble_<s|e>, base_<plaster>_<s|e> (+ base_<plaster>_s_win),
+//     footing_<s|e> (the foot of a wall, stepped out), arcade_<s|e> (80 px, an arch), pier / pier_cap (freestanding)
 //   Props: lamp, lamp_lit, bench (2×1), pot_geranium, pot_bay, crate, barrel, awning_<coral|blue|green>,
 //     sign_<blue|green|coral>, railing_x, railing_y, laundry_3, laundry_4, bridge_y (2×4), mooring_post
 import { frame, split, POST } from '../lib/jobs.mjs';
@@ -128,6 +130,17 @@ export default {
       out.push(split(`low_${n}_s_win`, () => T.lowWall(c, { window: true }), { [`low_${n}_s_win`]: left }, { trimTop: true, fp: [1, 1], h: 40 }));
     }
     out.push(split('retain',() => retainingWall(1), { retain_s: left, retain_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
+    // ---- Supports (S.foundation stacks them): rubble and plaster foundation courses, a stepped footing,
+    // an arcade arch (80 px), and a freestanding pier with its cap.
+    out.push(split('rubble', () => T.rubbleWall(), { rubble_s: left, rubble_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
+    for (const [name, P] of Object.entries(T.PLASTERS)) {
+      out.push(split(`base_${name}`, () => T.baseWall(P.wall), { [`base_${name}_s`]: left, [`base_${name}_e`]: right }, { trimTop: true, fp: [1, 1], h: 40 }));
+      out.push(split(`base_${name}_s_win`, () => T.baseWall(P.wall, { window: true }), { [`base_${name}_s_win`]: left }, { trimTop: true, fp: [1, 1], h: 40 }));
+    }
+    out.push(split('footing', () => T.footingWall(), { footing_s: (p, sx) => sx < 4, footing_e: (p, sx) => sx >= -4 }, { trimTop: true, fp: [1, 1], h: 40 }));
+    out.push(split('arcade_s', () => T.archWall(), { arcade_s: left }, { trimTop: true, fp: [1, 1], h: 80 }));
+    out.push(split('arcade_e', () => place(T.archWall(), { rz: -PI / 2 }), { arcade_e: right }, { trimTop: true, fp: [1, 1], h: 80 }));
+    out.push(prop('pier', () => T.pierCourse(), [1, 1], 40), prop('pier_cap', () => T.pierCourse({ cap: true }), [1, 1], 40));
     out.push(split('quay', () => T.quayWall(1), { quay_s: left, quay_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
 
     // ---- Roofs and domes

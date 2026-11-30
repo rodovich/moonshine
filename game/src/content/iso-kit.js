@@ -508,6 +508,48 @@ export function isoScene() {
       heights.delete(key(x0 + w, y0 + h));
     },
     /**
+     * What a block stands on: its visible faces (the south face of row y0+d−1, the east face of column
+     * x0+w−1) carried down from `top` (px) to the ground in front of each tile, so nothing floats.
+     * ground: a number, or (x, y) => z of the ground in front (the tile south of a south face, east of
+     * an east face); where the ground is at or above `top` there's no face. style: 'ashlar' (dressed
+     * retaining stone), 'rubble' (rough stone), 'plaster' (the house's plaster carried down, with the
+     * odd small window; give `plaster`), 'arch' (an arcade of round arches 80 px tall where the drop
+     * allows, ashlar above and below), or 'rock' (the island's crags, sheet act2_harbor). footing: a
+     * stepped course at the foot (not for rock). Faces are tagged, so done() drops any a floor hides.
+     */
+    foundation(x0, y0, w, d, { top, ground = 0, style = 'ashlar', plaster = 'white', footing = true } = {}) {
+      const g = typeof ground === 'function' ? ground : () => ground;
+      const course = { ashlar: 'retain', rubble: 'rubble', plaster: `base_${plaster}`, arch: 'retain' }[style] ?? 'retain';
+      const faces = (x, y, dir, z0) => {
+        const n = Math.max(0, Math.ceil((top - z0) / 40));
+        if (!n) return null;
+        if (style === 'rock') { S.cliff(x, y, top, dir === 's' ? { south: z0, lip: false } : { east: z0, lip: false }); return null; }
+        const base = top - n * 40;
+        const list = [];
+        for (let k = 0; k < n; k++) {
+          if (k === 0 && footing && n > 1) { list.push([`footing_${dir}`, 40]); continue; }
+          // An arcade where two courses fit above the footing (one arch per tile), plain courses round it.
+          if (style === 'arch' && k === (footing ? 1 : 0) && n - k >= 2) { list.push([`arcade_${dir}`, 80]); k++; continue; }
+          const win = style === 'plaster' && dir === 's' && k === n - 2 && hash(x, y, 61) < 0.3;
+          list.push([win ? `${course}_s_win` : `${course}_${dir}`, 40]);
+        }
+        return { base, list };
+      };
+      for (let x = x0; x < x0 + w; x++) {
+        const y = y0 + d - 1, f = faces(x, y, 's', g(x, y + 1));
+        if (f) S.column(x, y, f.base, f.list, [], null);
+      }
+      for (let y = y0; y < y0 + d; y++) {
+        const x = x0 + w - 1, f = faces(x, y, 'e', g(x + 1, y));
+        if (f) S.column(x, y, f.base, [], f.list, null);
+      }
+    },
+    /** A freestanding pier from `bottom` up to `top` (px), capped: under a viaduct or an open raised walk. */
+    pier(x, y, { top, bottom = 0 } = {}) {
+      const n = Math.max(1, Math.ceil((top - bottom) / 40));
+      for (let k = 0; k < n; k++) add(T, k === n - 1 ? 'pier_cap' : 'pier', x, y, top - (n - k) * 40, 1, 1, 1);
+    },
+    /**
      * A rock cliff under a tile at height z (sheet act2_harbor): faces down to the south neighbor's
      * height `south` and the east neighbor's height `east` (null for none), in 40 px courses picked
      * from one 3-tile-by-2-course crag pattern by position, the corner piece where a course has both
