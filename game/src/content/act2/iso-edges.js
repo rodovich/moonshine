@@ -150,10 +150,17 @@ export function underpin(S, { W, H, floor = 0, floorAt = null }) {
     let rest = z - ground;
     const pl = plaster.get(y);
     if (pl) {
-      for (let k = 0; rest >= 96; k++, rest -= 96) faces.push([`u_${pl}_e_${k % 2 ? 'plain' : 'window'}`, 96]);
+      // A house: its walls carried down as storeys of the same plaster, a rusticated plinth at the foot.
+      for (let k = 0; rest >= 136; k++, rest -= 96) faces.push([`u_${pl}_e_${k % 2 ? 'plain' : 'window'}`, 96]);
+      if (rest >= 40) { faces.push(['rustic_e', 40]); rest -= 40; }
+    } else {
+      // A street or landing edge: a coping at the top, then a blind arcade down the height so a tall
+      // wall reads built, not a dam (the art review), the rest in ashlar courses.
+      if (rest >= 40) { faces.push(['retain_cap_e', 40]); rest -= 40; }
+      for (; rest >= 120; rest -= 80) faces.push(['blind_arcade_e', 80]);
     }
     for (; rest > 0; rest -= 40) faces.push(['retain_e', 40]);
-    // Stacked from the ground up: the ashlar courses at the foot, the storeys above them.
+    // Stacked from the ground up: the courses at the foot first.
     faces.reverse();
     const total = faces.reduce((n, [, h]) => n + h, 0);
     S.column(x, y, z - total, [], faces, null);

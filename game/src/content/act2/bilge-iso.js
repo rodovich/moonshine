@@ -46,7 +46,12 @@ function build() {
   }
 
   // ---- The fish stalls, their awnings in their own colors; the mooring posts.
-  ['fish_stall', 'fish_stall_blue', 'fish_stall_green'].forEach((f, i) => S.prop(H2, f, STALLS[i], 4, 0, 2, 2));
+  // Each stall in two pieces, the table on its front row and the awning open beneath, so the
+  // Fishmonger between the stalls shows (not as a see-through ghost behind a solid stall).
+  ['fish_stall', 'fish_stall_blue', 'fish_stall_green'].forEach((f, i) => {
+    S.prop(H2, `${f}_table`, STALLS[i], 5, 0, 2, 1);
+    S.prop(H2, `${f}_awning`, STALLS[i], 4, 0, 2, 2);
+  });
   for (const [x, y] of POSTS) S.prop('town', 'mooring_post', x, y, 0);
 
   // ---- The canal (rows 8-9) between its banks (rows 7, 10).
