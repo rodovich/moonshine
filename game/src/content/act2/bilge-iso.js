@@ -9,7 +9,7 @@
 // the stair up to the Square climbs 40 a row to 160 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBlocks, townSlope, rockBeyond, seaBeyond, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
+import { townBlocks, townSlope, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
 import { composeBilge, BILGE_LAYOUT } from './bilge.js';
 
 const W = 32;
@@ -96,6 +96,32 @@ function build() {
 
 const base = build();
 
+// The Bilge's tile (x, y) is the Goat Path's (x + 15, y + 28): its south quay (rows 11-13) is the
+// Goat Path's last stretch (rows 39-41) coming in from the west.
+export const GOAT_OFFSET = [15, 28];
+/**
+ * The screen chunks (128 px, from the Bilge's world origin) of the west backdrop, named `i_j`:
+ * every chunk the camera can show (it stays within 480 px left and 160 right of Cheryl, 360
+ * above and 140 below), from every tile of the map. Shared with iso-art/sheets/bilgehill.mjs.
+ */
+export const BILGE_WEST_CHUNKS = (() => {
+  const rects = [];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < W; x++) {
+    const z = base.floorHeight(0)(x, y), sx = (x - y) * 32, sy = (x + y + 1) * 16 - z;
+    rects.push([sx - 504, sy - 384, sx + 504, sy + 364]);
+  }
+  const out = [];
+  const lo = (k) => Math.floor(Math.min(...rects.map((r) => r[k])) / 128), hi = (k) => Math.ceil(Math.max(...rects.map((r) => r[k])) / 128);
+  for (let j = lo(1); j < hi(3); j++) for (let i = lo(0); i < hi(2); i++) {
+    const a = [i * 128, j * 128, (i + 1) * 128, (j + 1) * 128];
+    // Only where ground west of the map (x < 0) can show: tile (-1, -16), the furthest north the
+    // camera reaches, stands at screen x 480.
+    if (a[0] > 512) continue;
+    if (rects.some((r) => r[0] < a[2] && r[2] > a[0] && r[1] < a[3] && r[3] > a[1])) out.push(`${i}_${j}`);
+  }
+  return out;
+})();
+
 // What lies around the map, beyond its edges (iso.backdrop: drawn behind the scene, takes no
 // clicks, doesn't move the camera's bounds), with the sea and sky behind it all (iso.sky).
 function backdrop() {
@@ -110,9 +136,18 @@ function backdrop() {
   // art review: houses rise to meet it, not past it); along the row of houses, houses as tall.
   townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 3, zTop: 192 });
   townBlocks(B, { x0: W, x1: W + 9, y0: 4, y1: 16, zTop: 0 });
-  // West: the foot of the Goat Path's cliff, and the sea round it.
-  rockBeyond(B, { x0: -8, x1: -1, y0: -14, y1: 10, zAt: (x, y) => 80 + 40 * Math.max(0, -x - 1) + 20 * Math.max(0, 6 - y), bottom: -40 });
-  seaBeyond(B, { x0: -8, x1: -1, y0: 11, y1: 28 });
+  // West: the foot of the Goat Path's cliff and the sea round it, rendered as one piece of ground
+  // (sheet bilgehill: the Goat Path's own hillside seen from here, iso-art/models/goatpath.mjs),
+  // cut into 128 px screen chunks all anchored at tile (-60, -60) so they go down first; under
+  // them, the quay's stone (bq_*, at (-61, -61)); over them, the Goat Path's quay paving coming
+  // in along rows 11-13 and the sea cave's tide.
+  for (const n of BILGE_WEST_CHUNKS) {
+    B.add('bilgehill', `bq_${n}`, -61, -61, 0, 1, 1, 0);
+    B.add('bilgehill', `w_${n}`, -60, -60, 0, 1, 1, 0);
+  }
+  B.floor(-6, 11, 6, 3, { kind: 'pave', walk: false });
+  for (let x = -6; x <= -1; x++) B.column(x, 13, -40, [['quay_s', 40]], [], null); // its wall down to the sea
+  B.add('goatpath', 'cave', 1 - GOAT_OFFSET[0], 37 - GOAT_OFFSET[1], 0, 1, 1, 0.02); // the Goat Path's (1, 37)
   return B.done();
 }
 const around = splitAround(backdrop(), W, 16);
