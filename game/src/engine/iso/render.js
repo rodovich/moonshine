@@ -688,6 +688,7 @@ export class IsoRenderer {
     this.hits = [];
     const drawnThings = []; // interactable entities drawn so far
     const ghosts = new Set(); // ...and the ones something in front hides
+    const covering = new Map(); // entity -> what's drawn over it
     let hidden = false;
     let drawnPlayer = false;
     // The floors (bleeding a pixel up and down under everything, so the soft
@@ -735,11 +736,15 @@ export class IsoRenderer {
           this.drawDrawable(ctx, it.d, ms, cut.has(it), it.strip, false);
           if (!it.d.rect) it.d.rect = rect; // (placed by the layer)
         }
-        // Something to click (the movers' crowbar) hidden behind this piece shows through it.
+        // Something to click (the movers' crowbar) behind this piece: note
+        // what covers it (whether it shows through is decided below).
         if (it.d.layer >= 0.1 && it.d.rect) {
           for (const e of drawnThings) {
-            if (ghosts.has(e) || !(it.d.x0 + it.d.fw - 1 >= e.x && it.d.y0 + it.d.fd - 1 >= e.y)) continue;
-            if (overlap(stripRect(it.d.rect, it.strip), e.isoRect)) ghosts.add(e);
+            if (!(it.d.x0 + it.d.fw - 1 >= e.x && it.d.y0 + it.d.fd - 1 >= e.y)) continue;
+            const clip = stripRect(it.d.rect, it.strip);
+            if (!overlap(clip, e.isoRect)) continue;
+            if (!covering.has(e)) covering.set(e, []);
+            covering.get(e).push({ clip, r: it.d.rect });
           }
         }
         // A prop drawn over her: her outline shows through it.
@@ -767,8 +772,16 @@ export class IsoRenderer {
     if (front) {
       front.draw(ctx, ms);
       if (body && front.covers(body, ms)) hidden = true;
-      for (const e of drawnThings) if (!ghosts.has(e) && front.covers(e.isoRect, ms)) ghosts.add(e);
+      for (const e of drawnThings) {
+        if (!front.covers(e.isoRect, ms)) continue;
+        if (!covering.has(e)) covering.set(e, []);
+        covering.get(e).push({ front });
+      }
     }
+    // Something to click shows through what covers it when it's mostly
+    // hidden: under a third of its pixels still in view. (Partly covered, a
+    // canopy over a stallholder's head, it draws as it is.)
+    for (const [e, cs] of covering) if (this.visibleShare(e.isoRect, cs, ms) < 1 / 3) ghosts.add(e);
     this.drawMarker(ctx, world);
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
@@ -1279,6 +1292,27 @@ export class IsoRenderer {
     const img = fx.art.frameAt(fx.frame, ms);
     if (!img) return null;
     return { x: Math.round(q.x - img.width - this.cx), y: Math.round(q.y - img.height - this.cy), w: img.width * 2, h: img.height * 2 };
+  }
+
+  // The share of a drawn sprite's opaque pixels (sampled every 2 px) that no
+  // covering piece hides: covers are [{ clip, r }] (a drawn piece's rect,
+  // clipped to its column) or [{ front }] (the front layer).
+  visibleShare(r, covers, ms) {
+    let total = 0;
+    let seen = 0;
+    for (let py = r.y; py < r.y + r.h; py += 2) {
+      for (let px = r.x; px < r.x + r.w; px += 2) {
+        let ix = Math.floor((px - r.x) / r.scale);
+        if (r.flip) ix = r.img.width - 1 - ix;
+        if (!opaqueNear(r.img, ix, Math.floor((py - r.y) / r.scale), 0)) continue;
+        total++;
+        const hid = covers.some((c) => (c.front
+          ? c.front.covers({ x: px, y: py, w: 1, h: 1 }, ms)
+          : px >= c.clip.x && px < c.clip.x + c.clip.w && py >= c.clip.y && py < c.clip.y + c.clip.h && opaqueNear(c.r.img, Math.floor(px - c.r.x), Math.floor(py - c.r.y), 0)));
+        if (!hid) seen++;
+      }
+    }
+    return total ? seen / total : 1;
   }
 
   drawGhost(ctx, e) {
