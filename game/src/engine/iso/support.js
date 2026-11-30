@@ -27,6 +27,9 @@ import { proj, HW, HH, ISO_H } from './project.js';
 import { isoSheet } from './sprites.js';
 
 const TOL = 8; // px of height either way that still meet
+// Pitched roofs and domes aren't ground: nothing stands on them, and they
+// don't carry a wall down (a frame named for one; flat roofs are ground).
+const PITCHED = /hip|gable|pent|dome/;
 const PROBE = 4; // px below an edge where the check looks
 
 function frameOf(d) {
@@ -64,7 +67,7 @@ function solids(order) {
     const f = frameOf(d);
     if (!f) continue;
     const h = f.hpx || Math.max(0, f.ay - HH);
-    out.push({ d, strip: strip || null, backdrop: !!backdrop, f, z0: d.z, z1: d.z + h, i: out.length + 1 });
+    out.push({ d, strip: strip || null, backdrop: !!backdrop, f, z0: d.z, z1: d.z + h, i: out.length + 1, pitched: PITCHED.test(d.f) });
   }
   return out;
 }
@@ -94,6 +97,7 @@ function reachDown(ranges, hi) {
   for (let more = true; more;) {
     more = false;
     for (const [a, b, s] of rs) {
+      if (s.pitched) continue;
       if (a < reach - 0.5 && b >= reach - TOL) { reach = a; bottom = s; more = true; }
     }
   }
@@ -128,14 +132,16 @@ export function supportFailures(renderer, order, views) {
     for (let y = d.y0; y < d.y0 + d.fd; y++) edges.push([d.x0 + d.fw - 1, y, 'e', d.x0 + d.fw, y]);
     for (const [cx, cy, side, nx, ny] of edges) {
       const front = cells.get(`${nx},${ny}`) || [];
-      if (front.some(([a, b]) => a <= s.z0 + TOL && b >= s.z0 - TOL)) continue; // ground in front, or a piece hiding it
-      const below = front.filter(([, b]) => b <= s.z0 + TOL).map(([, b]) => b);
+      // Ground in front at the base, or a piece there rising through it and hiding the edge.
+      const meets = ([a, b, o]) => (o.pitched ? a <= s.z0 - TOL && b >= s.z0 + TOL : a <= s.z0 + TOL && b >= s.z0 - TOL);
+      if (front.some(meets)) continue;
+      const below = front.filter(([, b, o]) => !o.pitched && b <= s.z0 + TOL).map(([, b]) => b);
       const ground = below.length ? Math.max(...below) : bedrock;
       if (ground >= s.z0 - TOL) continue;
       const { reach, bottom } = reachDown(cells.get(`${cx},${cy}`) || [], s.z0);
       if (reach <= ground + TOL) continue; // shored up to the ground
       // Is there ground in front at the column's foot? Then it meets it.
-      if (front.some(([a, b]) => a <= reach + TOL && b >= reach - TOL)) continue;
+      if (front.some(([a, b, o]) => !o.pitched && a <= reach + TOL && b >= reach - TOL)) continue;
       const key = `${cx},${cy},${side},${reach}`;
       if (cand.has(key)) continue;
       const foot = bottom || s;
