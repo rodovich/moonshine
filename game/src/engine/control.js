@@ -99,7 +99,8 @@ export class Control {
       }
     }
     // Pointer cursor hints on desktop.
-    if (input.hover && input.lastScheme === 'pointer') {
+    // (In the isometric view a mouse moving is enough; the SNES view waits for a click.)
+    if (input.hover && (input.lastScheme === 'pointer' || (view.kind === 'iso' && input.hoverType === 'mouse'))) {
       // (A character or object, the bag, or a way out of the map.)
       const k = view.pick(this.world, input.hover.x, input.hover.y);
       const over = k.entity || view.hudHover(this.world, input.hover) || (view.kind === 'iso' && k.tx != null && this.world.isExit(k.tx, k.ty));

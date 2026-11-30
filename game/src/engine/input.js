@@ -116,6 +116,7 @@ export class Input {
     this.pointer.x = p.x;
     this.pointer.y = p.y;
     this.hover = p;
+    this.hoverType = e.pointerType; // (a mouse moving, before any click)
   }
 
   pup(e) {
