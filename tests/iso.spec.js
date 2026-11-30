@@ -205,6 +205,58 @@ test.describe('isometric view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a click on the way out drawn past a map\'s edge goes to that exit', async ({ page }) => {
+    // The playtest's points (at 1280×960, so halved): the Hundred Steps' flight
+    // climbing out of view to Lamp Street, and the Harbor's quay running on
+    // toward the Bilge.
+    const cases = [
+      ['hundred_steps', 6, 1, [[430, 145], [440, 127], [430, 50], [440, 22], [420, 30]], 'lamp_street'],
+      ['harbor', 1, 6, [[60, 150], [100, 190], [30, 125]], 'bilge'],
+    ];
+    const errors = [];
+    for (const [map, x, y, pts, to] of cases) {
+      errors.push(...(await boot(page, `?view=iso&map=${map}&x=${x}&y=${y}&flags=act1.moonrise,act2.started&seed=3`)));
+      await readAll(page);
+      await waitIdle(page);
+      await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world) && !window.moonshine.view.loading(), null, 15000);
+      const r = await page.evaluate(([pts]) => {
+        const g = window.moonshine;
+        const w = g.world;
+        return pts.map(([sx, sy]) => {
+          const k = g.view.pick(w, sx, sy);
+          const ex = k.tx != null && w.activeExits().find((e) => k.tx >= e.x && k.tx < e.x + (e.w || 1) && k.ty >= e.y && k.ty < e.y + (e.h || 1));
+          return ex ? ex.to : `(${k.tx},${k.ty})`;
+        });
+      }, [pts]);
+      expect(r, `${map}: clicks on the way out`).toEqual(pts.map(() => to));
+      // And a click on the open floor by her still goes to that tile.
+      const floor = await page.evaluate(() => {
+        const g = window.moonshine;
+        const w = g.world;
+        const p = w.player;
+        for (const [dx, dy] of [[1, 1], [0, 1], [1, 0], [-1, 1], [0, 2]]) {
+          const tx = p.x + dx;
+          const ty = p.y + dy;
+          if (!w.map.inBounds(tx, ty) || w.map.solid(tx, ty) || w.isExit(tx, ty)) continue;
+          const c = g.view.tileCenter(w, tx, ty);
+          const k = g.view.pick(w, c.x, c.y);
+          return [[k.tx, k.ty], [tx, ty]];
+        }
+        return null;
+      });
+      if (floor) expect(floor[0], `${map}: a floor click near the exit`).toEqual(floor[1]);
+    }
+    // Walking: one click high on the Steps' flight takes her to Lamp Street.
+    errors.push(...(await boot(page, '?view=iso&map=hundred_steps&x=6&y=1&flags=act1.moonrise,act2.started&seed=3')));
+    await readAll(page);
+    await waitIdle(page);
+    await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world) && !window.moonshine.view.loading(), null, 15000);
+    const p = await page.evaluate(() => window.moonshine.display.toClient(430, 50));
+    await page.mouse.click(p.x, p.y);
+    await waitFor(page, () => window.moonshine.snapshot().map === 'lamp_street', null, 15000);
+    expect(errors).toEqual([]);
+  });
+
   test('a map\'s front layer draws over the scene, takes no clicks, and Cheryl shows through it', async ({ page }) => {
     const errors = await boot(page, '?view=iso&map=cistern_court&x=8&y=18&seed=3');
     await waitIdle(page);
