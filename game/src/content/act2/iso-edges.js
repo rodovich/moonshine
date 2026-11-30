@@ -105,6 +105,22 @@ export function townSlope(S, { x0, x1, yNear, yFar, zNear, rise = 96 }) {
 }
 
 /**
+ * Split a map's surroundings: the town beyond its east or south edge (x >= W or y >= H) stands in
+ * front of the map, so it goes in iso.front, drawn after the scene, where it covers the map's edges
+ * as depth says it should; the rest (north and west of the map, and the plinths inside its edge
+ * rows) stays in iso.backdrop, drawn behind the scene.
+ *   const { back, front } = splitAround(list, W, H)
+ */
+export function splitAround(list, W, H) {
+  const back = [], front = [];
+  for (const d of list) {
+    const x = Math.floor(d.x - (d.fw || 1) / 2), y = Math.floor(d.y - (d.fd || 1) / 2);
+    (x >= W || y >= H ? front : back).push(d);
+  }
+  return { back, front };
+}
+
+/**
  * Foundations under a map's east edge, so nothing there ends in mid-air (the client: the "floating
  * city" is the same class of glitch as the void; the engine's nothing-floats check). The town
  * beside a map is in the backdrop, drawn behind the scene, so it can't hold the edge up: each tile

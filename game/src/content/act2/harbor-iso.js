@@ -7,7 +7,7 @@
 // behind the terrace to 240.
 
 import { isoScene } from '../iso-kit.js';
-import { rockBeyond, seaBeyond, townBlocks, underpin, ISLAND_SKY } from './iso-edges.js';
+import { rockBeyond, seaBeyond, townBlocks, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
 
 const W = 32;
 const H2 = 'act2_harbor';
@@ -92,5 +92,6 @@ function backdrop() {
   seaBeyond(B, { x0: 0, x1: 31, y0: 20, y1: 25 });
   return B.done();
 }
-const around = backdrop();
-export const harborIso = { scene: () => list, floor: base.floorHeight(0), follows: [], hide: ['ferry_sprite'], sky: ISLAND_SKY, backdrop: () => around };
+const around = splitAround(backdrop(), W, 14);
+// The surroundings: the town east and south of the map in front of it (iso.front), the rest behind.
+export const harborIso = { scene: () => list, floor: base.floorHeight(0), follows: [], hide: ['ferry_sprite'], sky: ISLAND_SKY, backdrop: () => around.back, front: () => around.front };

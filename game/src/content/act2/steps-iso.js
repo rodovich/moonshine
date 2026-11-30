@@ -13,7 +13,7 @@
 // (x6-7, rows 0-6) up to Lamp Street, 1120 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBlocks, townSlope, underpin, ISLAND_SKY } from './iso-edges.js';
+import { townBlocks, townSlope, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
 import { composeSteps, STEPS_LAYOUT } from './steps.js';
 
 const W = 16;
@@ -169,8 +169,11 @@ function backdrop() {
   const B = isoScene();
   // Each stretch of the hill beside the Steps: its rows and its roofs' height (two storeys over
   // the landing beside it); the walls run far down.
+  // East of the map (in front of it), the roofs are level with the landing beside them, so they
+  // meet the landing's edge rather than hiding it; west (behind) they stand two storeys over it.
+  const LEVEL = { '-8': 840, 10: 600, 20: 360, 30: 0 };
   for (const [y0, y1, zTop] of [[-8, 9, 1032], [10, 19, 792], [20, 29, 552], [30, 43, 192]]) {
-    townBlocks(B, { x0: W, x1: W + 9, y0, y1, zTop });
+    townBlocks(B, { x0: W, x1: W + 9, y0, y1, zTop: LEVEL[y0] });
     townBlocks(B, { x0: -10, x1: -1, y0, y1, zTop });
   }
   // Above the top: Lamp Street's houses and the town rising on.
@@ -180,7 +183,8 @@ function backdrop() {
   townSlope(B, { x0: -10, x1: W + 9, yNear: 42, yFar: 55, zNear: -120, rise: -96 });
   return B.done();
 }
-const around = backdrop();
+const around = splitAround(backdrop(), W, 42);
 
 // follows: the flags whose changes to the map this scene draws itself (the hollow step's states).
-export const stepsIso = { scene: (g) => build(g), floor: floorOf(), follows: ['step.open', 'counter.left', 'act4.started', 'epilogue'], sky: ISLAND_SKY, backdrop: () => around };
+// The surroundings: the town east and south of the map in front of it (iso.front), the rest behind.
+export const stepsIso = { scene: (g) => build(g), floor: floorOf(), follows: ['step.open', 'counter.left', 'act4.started', 'epilogue'], sky: ISLAND_SKY, backdrop: () => around.back, front: () => around.front };
