@@ -291,9 +291,10 @@ test.describe('isometric view', () => {
       const w = g.world;
       const at = (x, y) => { const c = g.view.tileCenter(w, x, y); const k = g.view.pick(w, c.x, c.y); return k.entity ? k.entity.id : `(${k.tx},${k.ty})`; };
       const sign = w.entity('sign_harbor');
-      const before = { tip: at(30, 10), own: [sign.x, sign.w] };
       const iso = w.mapDef.iso;
       const saved = iso.footprints;
+      iso.footprints = null; // (the Bilge's own footprints off: the sign's SNES tiles)
+      const before = { tip: at(30, 10), own: [sign.x, sign.w] };
       iso.footprints = { sign_harbor: { x: 27 } }; // (its width stays 3)
       const after = { tip: at(30, 10), board: at(27, 10), clickable: g.view.clickable(w, 27, 10) };
       iso.footprints = saved;
