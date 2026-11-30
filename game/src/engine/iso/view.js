@@ -6,7 +6,7 @@ import { colorOf, loadSheet } from '../art.js';
 import { safeCall } from '../world.js';
 import { inRect } from '../ui.js';
 import { ISO_W, ISO_H, HW, proj, unproj } from './project.js';
-import { IsoRenderer } from './render.js';
+import { IsoRenderer, isoOccupies } from './render.js';
 import { supportFailures, markFailures } from './support.js';
 import { draftOverrides } from './convert.js';
 import { bindSnesSheets, artLoading } from './sprites.js';
@@ -243,7 +243,7 @@ export class IsoView {
   clickable(world, tx, ty) {
     const q = this.tileToScreen(world, tx, ty);
     const k = this.tapPick(world, q.x, q.y);
-    if (k.entity) return k.entity.occupies(tx, ty);
+    if (k.entity) return isoOccupies(world, k.entity, tx, ty);
     return k.tx === tx && k.ty === ty;
   }
 
@@ -271,7 +271,7 @@ export class IsoView {
         const q = proj(tx + 0.5, ty + 1, cell.z + up, r.ox);
         const p = { x: q.x - world.cam.x, y: q.y - world.cam.y }; // the middle of its south face
         const k = this.tapPick(world, p.x, p.y);
-        if (k.entity ? k.entity.occupies(tx, ty) : k.tx === tx && k.ty === ty) return p;
+        if (k.entity ? isoOccupies(world, k.entity, tx, ty) : k.tx === tx && k.ty === ty) return p;
       }
     }
     const c = this.tileCenter(world, tx, ty);
@@ -283,7 +283,7 @@ export class IsoView {
     pts.sort((a, b) => Math.hypot(a[0] / 2, a[1]) - Math.hypot(b[0] / 2, b[1]));
     for (const [dx, dy] of pts) {
       const k = this.tapPick(world, c.x + dx, c.y + dy);
-      if (k.entity ? k.entity.occupies(tx, ty) : k.tx === tx && k.ty === ty) return { x: c.x + dx, y: c.y + dy };
+      if (k.entity ? isoOccupies(world, k.entity, tx, ty) : k.tx === tx && k.ty === ty) return { x: c.x + dx, y: c.y + dy };
     }
     // An exit hidden behind what's drawn over it (an arch, a tree): the way
     // out beyond it, which a click also takes (pick, exitBeyond), nearest first.

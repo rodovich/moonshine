@@ -281,6 +281,31 @@ test.describe('isometric view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a map\'s iso.footprints moves a hotspot\'s clicks to where the scene draws it', async ({ page }) => {
+    const errors = await boot(page, '?view=iso&map=bilge&x=27&y=11&flags=act1.moonrise,act2.started&seed=3');
+    await readAll(page);
+    await waitIdle(page);
+    await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world) && !window.moonshine.view.loading(), null, 15000);
+    const r = await page.evaluate(() => {
+      const g = window.moonshine;
+      const w = g.world;
+      const at = (x, y) => { const c = g.view.tileCenter(w, x, y); const k = g.view.pick(w, c.x, c.y); return k.entity ? k.entity.id : `(${k.tx},${k.ty})`; };
+      const sign = w.entity('sign_harbor');
+      const before = { tip: at(30, 10), own: [sign.x, sign.w] };
+      const iso = w.mapDef.iso;
+      const saved = iso.footprints;
+      iso.footprints = { sign_harbor: { x: 27 } }; // (its width stays 3)
+      const after = { tip: at(30, 10), board: at(27, 10), clickable: g.view.clickable(w, 27, 10) };
+      iso.footprints = saved;
+      return { before, after };
+    });
+    expect(r.before.tip).toBe('sign_harbor'); // (its SNES tiles, x 29-31)
+    expect(r.after.tip).not.toBe('sign_harbor');
+    expect(r.after.board).toBe('sign_harbor');
+    expect(r.after.clickable).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test('a map\'s front layer draws over the scene, takes no clicks, and Cheryl shows through it', async ({ page }) => {
     const errors = await boot(page, '?view=iso&map=cistern_court&x=8&y=18&seed=3');
     await waitIdle(page);
