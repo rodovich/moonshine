@@ -1061,7 +1061,8 @@ export class IsoRenderer {
     if (!sheet) return;
     const f = sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f);
     if (!f) {
-      if (!warnedFrames.has(`${d.s}:${d.f}`)) { warnedFrames.add(`${d.s}:${d.f}`); console.warn(`[iso art] no frame ${d.s}:${d.f}`); }
+      // (Until its sheet has loaded every frame is missing: only warn after.)
+      if (sheet.ready && !warnedFrames.has(`${d.s}:${d.f}`)) { warnedFrames.add(`${d.s}:${d.f}`); console.warn(`[iso art] no frame ${d.s}:${d.f}`); }
       return;
     }
     const q = proj(d.x, d.y, d.z, this.ox);
@@ -1421,7 +1422,7 @@ export class IsoRenderer {
       if (best) entity = best;
     }
     if (!entity && tile) {
-      const list = world.entities.filter((e) => !e.isPlayer && e.visible && isInteractable(e) && e.occupies(tile.x, tile.y) && !e.moving);
+      const list = world.entities.filter((e) => !e.isPlayer && e.visible && isInteractable(e) && isoOccupies(world, e, tile.x, tile.y) && !e.moving);
       entity = world.pickEntity(list) || null;
     }
     return { entity, tx: tile ? tile.x : null, ty: tile ? tile.y : null };
@@ -1498,6 +1499,20 @@ function stripRect(r, strip) {
   const x0 = Math.max(r.x, ax + strip[0]);
   const x1 = Math.min(r.x + r.w, ax + strip[1]);
   return { x: x0, y: r.y, w: Math.max(0, x1 - x0), h: r.h };
+}
+
+// Does entity e take clicks on tile (x, y) in the isometric view? Its own
+// tiles, unless the map's iso.footprints (or (g) => footprints) gives it
+// others there: { id: { x, y, w, h } } (any of them; the rest are its own),
+// for a hotspot whose art the scene draws somewhere else than the SNES map.
+export function isoOccupies(world, e, x, y) {
+  let fps = world.mapDef.iso && world.mapDef.iso.footprints;
+  if (typeof fps === 'function') fps = safeCall(fps, world.api);
+  const fp = fps && fps[e.id];
+  if (!fp) return e.occupies(x, y);
+  const x0 = fp.x ?? e.x;
+  const y0 = fp.y ?? e.y;
+  return x >= x0 && x < x0 + (fp.w ?? e.w) && y >= y0 && y < y0 + (fp.h ?? e.h);
 }
 
 function overlap(a, b) {

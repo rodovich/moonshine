@@ -357,7 +357,9 @@ export class Control {
       sfx('cancel');
       return;
     }
-    const picked = view.pick(w, t.x, t.y);
+    // (The isometric view: a tap on the half of a tile toward an exit on the
+    // map's edge right beside it goes through.)
+    const picked = view.tapPick ? view.tapPick(w, t.x, t.y) : view.pick(w, t.x, t.y);
     const e = picked.entity;
     if (e) {
       this.approach(e, this.holding);
