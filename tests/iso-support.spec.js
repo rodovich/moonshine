@@ -30,7 +30,6 @@ const STATES = [
 // then, so the tier stays green. When yours passes, Playwright reports it as
 // "expected to fail, but passed": take it off this list.
 const PENDING = new Set([
-  'cistern_court (dusk)', 'cistern_court (morning)', // the opening's builder
   'hundred_steps', 'lamp_street', 'harbor', 'crown', 'bilge', // Act 2's builder
 ]);
 
