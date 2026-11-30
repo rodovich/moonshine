@@ -397,7 +397,9 @@ export function fishStall({ stripe = '#d05848', seed = 1, part = 'all' } = {}) {
   // awning_front: the canopy over the table's row only (its back poles on the row's back edge), so
   // the row behind is open and someone standing there between two stalls shows.
   const front = part === 'awning_front';
-  const zb = front ? 2.15 : 2.3, zf = 1.95, yb = front ? 0.06 : -0.92, yf = 0.95;
+  // (Set high, about 2.6 m, so from the camera it clears the head of someone on the row behind:
+  // lower, the Fishmonger between the Bilge's stalls was hidden past the engine's one-third rule.)
+  const zb = front ? 2.7 : 2.3, zf = front ? 2.55 : 1.95, yb = front ? 0.06 : -0.92, yf = 0.95;
   for (const x of [-0.95, 0.95]) for (const [y, z] of [[yb, zb], [yf, zf]]) parts.push(capsule([x, y, 0], [x, y, z], 0.03, pole));
   const st = hex(stripe), wh = hex('#f2ece0');
   const canvas = mat((x, y, z) => {
