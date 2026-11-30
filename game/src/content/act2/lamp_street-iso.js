@@ -12,7 +12,7 @@
 // eaves at -80.
 
 import { isoScene } from '../iso-kit.js';
-import { stairWell, townBlocks, townSlope, rockBeyond, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, townSlope, rockBeyond, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
 import { composeLampStreet } from './lamp_street.js';
 
 const W = 32;
@@ -70,6 +70,8 @@ function build(g) {
     S.stairs(x, 14, { dir: 'down', z: -40 });
     S.stairs(x, 15, { dir: 'down', z: -80 });
   }
+  // Foundations down the map's east edge to the ground in front, so nothing there hangs in mid-air.
+  underpin(S, { W, H: 16, floor: -320 });
   return S;
 }
 
@@ -84,7 +86,10 @@ function backdrop() {
   // North: the town rising toward the Crown, row above row.
   townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -16, zNear: 288 });
   // East, where the street runs on: its houses.
-  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 15, zTop: 192 });
+  // East, beside the street: the town's roofs level with it, so they meet the street's edge (the
+  // art review: houses rise to meet it, not past it); along the row of houses, houses as tall.
+  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 3, zTop: 192 });
+  townBlocks(B, { x0: W, x1: W + 9, y0: 4, y1: 15, zTop: 0 });
   // West: houses either side of the gate, and beyond the gate (rows 9-11) the bare rock
   // falling away down the back of the island, where the Goat Path goes.
   townBlocks(B, { x0: -6, x1: -1, y0: -8, y1: 7, zTop: 192 });
@@ -92,6 +97,7 @@ function backdrop() {
   rockBeyond(B, { x0: -8, x1: -1, y0: 8, y1: 12, zAt: (x) => -40 * (-x) });
   return B.done();
 }
-const around = backdrop();
+const around = splitAround(backdrop(), W, 16);
 const base = build(null);
-export const lampStreetIso = { scene: (g) => build(g).done(), floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around };
+// The surroundings: the town east and south of the map in front of it (iso.front), the rest behind.
+export const lampStreetIso = { scene: (g) => build(g).done(), floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around.back, front: () => around.front };

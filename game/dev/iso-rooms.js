@@ -44,6 +44,20 @@ export const roomsIso = {
     }
     S.floor(23, 6, 8, 1, { kind: 'pave' });
     S.floor(23, 9, 8, 1, { kind: 'pave' });
+    // Supports (S.foundation, S.pier): a raised street on an arcade, a house carried down in its plaster
+    // to a lower street, a rubble terrace, and piers under an open walk.
+    S.floor(23, 12, 8, 6, { z: 0, kind: 'pave' });
+    S.floor(23, 9, 4, 2, { z: 160, kind: 'pave' });
+    S.foundation(23, 9, 4, 2, { top: 160, ground: 0, style: 'arch' });
+    S.house(27, 9, 3, 2, { z: 120, plaster: 'ochre', roof: 'flat' });
+    S.foundation(27, 9, 3, 2, { top: 120, ground: 0, style: 'plaster', plaster: 'ochre' });
+    S.floor(30, 9, 2, 2, { z: 80, kind: 'yard' });
+    S.foundation(30, 9, 2, 2, { top: 80, ground: 0, style: 'rubble' });
+    for (const x of [24, 26]) S.pier(x, 15, { top: 120 });
+    // A tall retaining wall under a raised street: a blind arcade under its coping.
+    S.floor(33, 6, 7, 3, { z: 200, kind: 'pave' });
+    S.foundation(33, 6, 7, 3, { top: 200, ground: 0, style: 'blind', cap: true });
+    S.floor(33, 9, 7, 3, { z: 0, kind: 'pave' });
     return S.done();
   },
 };

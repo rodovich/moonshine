@@ -9,7 +9,7 @@
 // the town below the parapet at -80; the stair down at x11-12.
 
 import { isoScene, STOREY } from '../iso-kit.js';
-import { stairWell, townBlocks, townSlope, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, townSlope, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
 import { composeCrown, CROWN_MOON_EYES } from './crown.js';
 
 const W = 24;
@@ -66,6 +66,8 @@ function build(g) {
   // (Act 4 swaps Act 2's 'tower_door' for its own while Act 4 runs.)
   const flag = (f) => !!(g && g.flag && g.flag(f));
   const door = flag('act4.started') && !flag('act5.started') && !flag('epilogue') ? 'tower_door_a4' : 'tower_door';
+  // Foundations down the map's east edge to the ground in front, so nothing there hangs in mid-air.
+  underpin(S, { W, H: 16, floor: -104 });
   const list = S.done().map((d) => (d.s === LM && d.f === 'bell_tower' ? { ...d, pick: door } : d));
   return { S, list: list.filter((d) => !isFace(d, fronts, 0)) };
 }
@@ -85,6 +87,7 @@ function backdrop() {
   townBlocks(B, { x0: -10, x1: -1, y0: 0, y1: 16, zTop: -120 });
   return B.done();
 }
-const around = backdrop();
+const around = splitAround(backdrop(), W, 16);
 const base = build(null);
-export const crownIso = { scene: (g) => build(g).list, floor: base.S.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around };
+// The surroundings: the town east and south of the map in front of it (iso.front), the rest behind.
+export const crownIso = { scene: (g) => build(g).list, floor: base.S.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around.back, front: () => around.front };
