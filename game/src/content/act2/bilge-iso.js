@@ -9,7 +9,7 @@
 // the stair up to the Square climbs 40 a row to 160 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBlocks, townSlope, ISLAND_SKY } from './iso-edges.js';
+import { townBlocks, townSlope, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
 import { composeBilge, BILGE_LAYOUT } from './bilge.js';
 
 const W = 32;
@@ -32,9 +32,18 @@ function build() {
   // ---- North: the houses along the quay, deepened back into the hill (rows 0-3), and the stair up.
   for (const c of calls.filter((c) => c.fn === 'house')) {
     const [x0, , { top, palette }] = c.args;
-    S.house(x0, 0, top.length, 4, { front: top, upper: top.replace(/D/g, 'w'), plaster: PLASTER[palette] || 'white', roof: 'flat' });
+    // The house just east of the stair is a single storey, so the stair's upper flight and its top
+    // (the exit row) show over it from the quay (the click playtest).
+    const low = x0 === 13;
+    S.house(x0, 0, top.length, 4, { front: top, upper: low ? [] : top.replace(/D/g, 'w'), storeys: low ? 1 : undefined, plaster: PLASTER[palette] || 'white', roof: 'flat' });
   }
   for (let y = 0; y <= 3; y++) for (const x of [11, 12]) S.stairs(x, y, { dir: 'down', z: (4 - y) * 40 });
+  // At the stair's top, past the map's edge: a landing and an arch through to the Square, so the
+  // way up reads as a way up.
+  for (const x of [11, 12]) {
+    S.column(x, -1, 0, [], [], ['pave_nw', 160]);
+    S.column(x, -2, 160, [['w_ochre_s_arch', 96]], [], ['roof_ochre', 256]);
+  }
 
   // ---- The fish stalls, their awnings in their own colors; the mooring posts.
   ['fish_stall', 'fish_stall_blue', 'fish_stall_green'].forEach((f, i) => S.prop(H2, f, STALLS[i], 4, 0, 2, 2));
@@ -59,8 +68,9 @@ function build() {
   // Two moored canal boats (the Boatman's own boat comes with him, on his sheet).
   S.prop(H2, 'canal_boat_blue', 4, 8, CANAL, 2, 1);
   S.prop(H2, 'canal_boat_green', 19, 8, CANAL, 2, 1);
-  // The sign east to the Harbor, on the south bank.
-  S.prop(H2, 'sign_harbor', 29, 10, 0, 3, 1);
+  // The sign east to the Harbor, on the south bank, two tiles short of the quay's tip, so it
+  // doesn't stand over the way through to the Harbor (x31) and take the clicks meant for it.
+  S.prop(H2, 'sign_harbor', 27, 10, 0, 3, 1);
 
   // ---- The south quay's west end, flooded ankle-deep (x0-5, rows 11-12), lapping onto x6.
   for (let y = 11; y <= 12; y++) {
@@ -74,6 +84,8 @@ function build() {
     S.prop('cistern', 'parapet_x_n', x, 14, 0); // on the quay's side of its tile
   }
   S.lowRoofs(0, 15, W, { z: -80 });
+  // Foundations down the map's east edge to the ground in front, so nothing there hangs in mid-air.
+  underpin(S, { W, H: 16, floor: -40 });
   return S;
 }
 
@@ -115,7 +127,10 @@ function backdrop() {
   // North: the town rising toward the Square, row above row.
   townSlope(B, { x0: 0, x1: W + 9, yNear: -1, yFar: -16, zNear: 288 });
   // East, toward the Harbor.
-  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 16, zTop: 192 });
+  // East, beside the street: the town's roofs level with it, so they meet the street's edge (the
+  // art review: houses rise to meet it, not past it); along the row of houses, houses as tall.
+  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 3, zTop: 192 });
+  townBlocks(B, { x0: W, x1: W + 9, y0: 4, y1: 16, zTop: 0 });
   // West: the foot of the Goat Path's cliff and the sea round it, rendered as one piece of ground
   // (sheet bilgehill: the Goat Path's own hillside seen from here, iso-art/models/goatpath.mjs),
   // cut into 128 px screen chunks all anchored at tile (-60, -60) so they go down first; under
@@ -130,7 +145,8 @@ function backdrop() {
   B.add('goatpath', 'cave', 1 - GOAT_OFFSET[0], 37 - GOAT_OFFSET[1], 0, 1, 1, 0.02); // the Goat Path's (1, 37)
   return B.done();
 }
-const around = backdrop();
+const around = splitAround(backdrop(), W, 16);
 const list = base.done().filter((d) => d.f !== 'none');
 // follows: the Bilge doesn't change in Act 2 (Act 4's flood stages and dry Bilge fall back to the converter).
-export const bilgeIso = { scene: () => list, floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around };
+// The surroundings: the town east and south of the map in front of it (iso.front), the rest behind.
+export const bilgeIso = { scene: () => list, floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around.back, front: () => around.front };

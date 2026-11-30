@@ -100,7 +100,9 @@ export class Control {
     }
     // Pointer cursor hints on desktop.
     if (input.hover && input.lastScheme === 'pointer') {
-      const over = view.pick(this.world, input.hover.x, input.hover.y).entity || view.hudHover(this.world, input.hover);
+      // (A character or object, the bag, or a way out of the map.)
+      const k = view.pick(this.world, input.hover.x, input.hover.y);
+      const over = k.entity || view.hudHover(this.world, input.hover) || (view.kind === 'iso' && k.tx != null && this.world.isExit(k.tx, k.ty));
       this.world.game.display.canvas.style.cursor = over ? 'pointer' : 'default';
     }
   }
