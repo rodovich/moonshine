@@ -7,6 +7,7 @@ import { safeCall } from '../world.js';
 import { inRect } from '../ui.js';
 import { ISO_W, ISO_H, HW, proj } from './project.js';
 import { IsoRenderer } from './render.js';
+import { supportFailures, markFailures } from './support.js';
 import { draftOverrides } from './convert.js';
 import { bindSnesSheets, artLoading } from './sprites.js';
 import { artSkin } from './artskin.js';
@@ -303,6 +304,114 @@ export class IsoView {
       Object.assign(p, { x: saved.x, y: saved.y, fromX: saved.fromX, fromY: saved.fromY });
       world.cam = saved.cam;
       world.camF = saved.camF;
+    }
+  }
+
+  // The tiles Cheryl can reach from where she stands (not past an exit).
+  reachable(world) {
+    const p = world.player;
+    const m = world.map;
+    const seen = new Set([`${p.x},${p.y}`]);
+    const queue = [[p.x, p.y]];
+    for (let i = 0; i < queue.length; i++) {
+      const [x, y] = queue[i];
+      if (i > 0 && world.isExit(x, y)) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const k = `${nx},${ny}`;
+        if (seen.has(k) || !m.inBounds(nx, ny) || m.solid(nx, ny)) continue;
+        seen.add(k);
+        queue.push([nx, ny]);
+      }
+    }
+    return queue;
+  }
+
+  // The "nothing floats" check (iso/support.js; tests/iso-support.spec.js):
+  // every visible lower edge of the scene's and backdrop's pieces meets
+  // something. Returns { pieces, failures, shots: [{ x, y, count, png }] }:
+  // the views (from tiles Cheryl can reach) that show the most failures,
+  // marked in magenta.
+  supportSurvey(world, { shots = 4 } = {}) {
+    const r = this.renderer;
+    const p = world.player;
+    const saved = { x: p.x, y: p.y, fromX: p.fromX, fromY: p.fromY, cam: world.cam, camF: world.camF };
+    const c = document.createElement('canvas');
+    c.width = ISO_W;
+    c.height = ISO_H;
+    const ctx = c.getContext('2d');
+    const place = (x, y) => { p.x = p.fromX = x; p.y = p.fromY = y; world.snapCamera(); };
+    try {
+      // Every camera view a player can see.
+      const views = new Map();
+      for (const [x, y] of this.reachable(world)) {
+        place(x, y);
+        const k = `${world.cam.x},${world.cam.y}`;
+        if (!views.has(k)) views.set(k, { x: world.cam.x, y: world.cam.y, w: ISO_W, h: ISO_H, tile: [x, y] });
+      }
+      r.draw(ctx, world); // (builds the backdrop's, floors', and standing pieces' lists)
+      const scene = r.sceneFor(world) || [];
+      const backdrop = r.backdropCache && r.backdropCache.iso === world.mapDef.iso ? r.backdropCache.list : [];
+      // Everything in the renderer's drawing order.
+      const order = [
+        ...backdrop.map((d) => ({ d, backdrop: true })),
+        ...(scene.length ? r.floorCache.layer.list.map((d) => ({ d })) : []),
+        ...(scene.length ? r.itemCache.list.map((it) => ({ d: it.d, strip: it.strip })) : []),
+      ];
+      const failures = supportFailures(r, order, [...views.values()]);
+      // The views showing the most failures not yet shown.
+      const left = new Set(failures);
+      const out = [];
+      const inView = (v, f) => f.edge.some(([x, y]) => x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h);
+      while (out.length < shots && left.size) {
+        let best = null;
+        let bestN = 0;
+        for (const v of views.values()) {
+          let n = 0;
+          for (const f of left) if (inView(v, f)) n++;
+          if (n > bestN) { bestN = n; best = v; }
+        }
+        if (!best) break;
+        place(...best.tile);
+        r.draw(ctx, world);
+        r.draw(ctx, world);
+        const shown = failures.filter((f) => inView(best, f));
+        markFailures(ctx, shown, r.cx, r.cy);
+        for (const f of shown) left.delete(f);
+        out.push({ x: best.tile[0], y: best.tile[1], count: shown.length, png: c.toDataURL('image/png') });
+      }
+      return { pieces: scene.length + backdrop.length, failures: failures.map(({ edge, gap, ...f }) => f), shots: out };
+    } finally {
+      Object.assign(p, { x: saved.x, y: saved.y, fromX: saved.fromX, fromY: saved.fromY });
+      world.cam = saved.cam;
+      world.camF = saved.camF;
+    }
+  }
+
+  // Screenshots (JPEG data URLs) of the whole frame, HUD and all, from the
+  // tiles Cheryl can reach, one per camera view at least `spacing` px from
+  // the others: a sweep to page through (tests/iso-sweep.spec.js).
+  sweep(game, world, { spacing = 96 } = {}) {
+    const p = world.player;
+    const saved = { x: p.x, y: p.y, fromX: p.fromX, fromY: p.fromY, cam: world.cam, camF: world.camF };
+    const out = [];
+    try {
+      for (const [x, y] of this.reachable(world)) {
+        p.x = p.fromX = x;
+        p.y = p.fromY = y;
+        world.snapCamera();
+        if (out.some((o) => Math.abs(o.cam.x - world.cam.x) < spacing && Math.abs(o.cam.y - world.cam.y) < spacing)) continue;
+        game.render();
+        game.render();
+        out.push({ x, y, cam: { ...world.cam }, jpg: game.display.buffer.toDataURL('image/jpeg', 0.85) });
+      }
+      return out;
+    } finally {
+      Object.assign(p, { x: saved.x, y: saved.y, fromX: saved.fromX, fromY: saved.fromY });
+      world.cam = saved.cam;
+      world.camF = saved.camF;
+      game.render();
     }
   }
 
