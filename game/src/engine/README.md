@@ -399,7 +399,7 @@ The same game can be drawn a second way: 640×480 in 2:1 dimetric, benchmarked a
 
 **Clicks** go to the front-most thing drawn under the pointer: a character or prop, else a tile's top or wall face, then the same walking and interaction as the SNES view. A door set into a wall is drawn on the wall's face; a click on that face walks to the exit.
 
-**Walls in the way.** Walls along a map's front edges (nothing walkable beyond them to the south or east) are drawn low, so rooms show. A wall or overhead slab that would cover Cheryl is cut down to a stub while it does; anything else in front of her (another character, a prop) lets her show through at half strength.
+**Walls in the way.** Walls along a map's front edges (nothing walkable beyond them to the south or east) are drawn low, so rooms show. A wall or overhead slab that would cover Cheryl is cut down to a stub while it does; anything else in front of her (another character, a prop) lets her show through at half strength. Something else to click (a character, the movers' crowbar) shows through what's in front of it the same way, but only when it's mostly hidden: under a third of its pixels still in view. Partly covered (a stall's canopy over the stallholder's head), it draws as it is.
 
 **Maps.** Every map renders from its SNES layers: `iso/convert.js` drafts per-tile kinds (`floor`, `stair`, `block`, `door`, `water`, `void`) and heights, and the renderer draws the SNES tiles themselves sheared onto floor diamonds and wall faces until a map has isometric art. The draft's rules:
 - Tiles named like water, canals, or the sea that block are water, a little below the floor.
