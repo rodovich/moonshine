@@ -149,6 +149,11 @@ export class IsoView {
     return k;
   }
 
+  // Is e there to interact with at tile (x, y)? (iso.footprints; world.takesClicks.)
+  occupies(world, e, x, y) {
+    return isoOccupies(world, e, x, y);
+  }
+
   // What a tap or click at a screen point means: pick(), then towardExit().
   tapPick(world, sx, sy) {
     return this.towardExit(world, sx, sy, this.pick(world, sx, sy));
