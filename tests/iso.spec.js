@@ -205,6 +205,40 @@ test.describe('isometric view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a map\'s front layer draws over the scene, takes no clicks, and Cheryl shows through it', async ({ page }) => {
+    const errors = await boot(page, '?view=iso&map=cistern_court&x=8&y=18&seed=3');
+    await waitIdle(page);
+    await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world) && !window.moonshine.view.loading(), null, 10000);
+    // A lemon tree in front of her (one tile south), as the front layer.
+    await page.evaluate(() => {
+      const iso = window.moonshine.world.mapDef.iso;
+      window.savedFront = iso.front;
+      iso.front = (g, kit) => { const l = []; kit.add(l, 'cistern', 'lemon_tree', 8, 19, 0); return l; };
+    });
+    await waitFor(page, () => !window.moonshine.view.loading());
+    const r = await page.evaluate(() => {
+      const g = window.moonshine;
+      const ren = g.view.renderer;
+      const p = g.world.player;
+      const ghosts = [];
+      const og = ren.drawGhost.bind(ren);
+      ren.drawGhost = (ctx, e) => { ghosts.push(e.id || (e.isPlayer ? 'player' : '?')); return og(ctx, e); };
+      g.render();
+      ren.drawGhost = og;
+      const rect = p.isoRect;
+      // Her middle: the tree is over it; a click there still reaches her tile.
+      const k = g.view.pick(g.world, rect.x + rect.w / 2, rect.y + rect.h * 0.4);
+      const tree = ren.frontCache.list[0];
+      return { ghosted: ghosts.length > 0, picked: ren.hits.some((h) => h.d === tree), covers: ren.frontCache.layer.covers({ x: rect.x, y: rect.y, w: rect.w, h: Math.round(rect.h * 0.6) }, 0), tile: [k.tx, k.ty] };
+    });
+    await page.evaluate(() => { window.moonshine.world.mapDef.iso.front = window.savedFront; });
+    expect(r.covers).toBe(true);
+    expect(r.ghosted).toBe(true);
+    expect(r.picked).toBe(false);
+    expect(r.tile).not.toEqual([8, 19]); // (not the tree's tile: the click passes through to what's behind)
+    expect(errors).toEqual([]);
+  });
+
   test('a click high on a building\'s face reaches the hotspot on its front tile', async ({ page }) => {
     // The Goat Path's shack (4×4): its door is painted on the front row's tile x 3, the window on x 4.
     const errors = await boot(page, '?view=iso&map=goat_path&x=2&y=16&flags=act1.moonrise,act2.started&seed=3');

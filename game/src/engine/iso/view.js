@@ -358,6 +358,7 @@ export class IsoView {
         ...backdrop.map((d) => ({ d, backdrop: true })),
         ...(scene.length ? r.floorCache.layer.list.map((d) => ({ d })) : []),
         ...(scene.length ? r.itemCache.list.map((it) => ({ d: it.d, strip: it.strip })) : []),
+        ...(r.frontLayer(world) ? r.frontCache.list.map((d) => ({ d, backdrop: true })) : []),
       ];
       const failures = supportFailures(r, order, [...views.values()]);
       // The views showing the most failures not yet shown.

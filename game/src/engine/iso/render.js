@@ -308,6 +308,33 @@ class StaticLayer {
     }
   }
 
+  // Does any piece have opaque pixels over screen rect r (sampled every 4 px)?
+  covers(r, ms) {
+    if (!this.items || !r) return false;
+    const cx = this.r.cx;
+    const cy = this.r.cy;
+    const seen = new Set();
+    for (let X = Math.floor((r.x + cx) / CHUNK); X * CHUNK < r.x + r.w + cx; X++) {
+      for (let Y = Math.floor((r.y + cy) / CHUNK); Y * CHUNK < r.y + r.h + cy; Y++) {
+        const t = this.tiles.get(`${X},${Y}`);
+        if (!t) continue;
+        for (const it of t.items) {
+          if (seen.has(it)) continue;
+          seen.add(it);
+          const f = this.frameOf(it, ms);
+          const x = Math.round(it.qx - f.ax) - cx;
+          const y = Math.round(it.qy - f.ay) - cy;
+          const x0 = Math.max(r.x, x);
+          const y0 = Math.max(r.y, y);
+          const x1 = Math.min(r.x + r.w, x + f.img.width);
+          const y1 = Math.min(r.y + r.h, y + f.img.height);
+          for (let py = y0; py < y1; py += 4) for (let px = x0; px < x1; px += 4) if (opaqueNear(f.img, Math.floor(px - x), Math.floor(py - y), 0)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   // Click targets for the pieces on screen, in order (but not `skip`'s entries).
   hits(skip = null) {
     for (const it of this.items) {
@@ -733,6 +760,15 @@ export class IsoRenderer {
       }
     }
     if (cached) ctx.restore();
+    // In front of everything: the map's front layer (iso.front), the town
+    // beside and below a map's south and east edges. Who it covers shows
+    // through it, as behind a prop.
+    const front = this.frontLayer(world);
+    if (front) {
+      front.draw(ctx, ms);
+      if (body && front.covers(body, ms)) hidden = true;
+      for (const e of drawnThings) if (!ghosts.has(e) && front.covers(e.isoRect, ms)) ghosts.add(e);
+    }
     this.drawMarker(ctx, world);
     // Anything else in front of her (another character): her outline shows through.
     if (hidden && pr) this.drawGhost(ctx, p);
@@ -751,6 +787,26 @@ export class IsoRenderer {
     const deadline = Math.max(this.frameStart + PREFETCH_UNTIL_MS, performance.now() + PREFETCH_MIN_MS);
     if (scene) this.floorCache.layer.prefetch(ms, deadline);
     if (this.backdropCache && this.backdropCache.iso === world.mapDef.iso) this.backdropCache.layer.prefetch(ms, deadline);
+    if (front) front.prefetch(ms, deadline);
+  }
+
+  // The map's front layer (iso.front: (g, kit) => drawables, placed like a
+  // backdrop's): drawn after the scene, sorted among themselves, cached, no
+  // clicks, no say in the camera's bounds. Null if the map has none.
+  frontLayer(world) {
+    const iso = world.mapDef.iso;
+    if (!iso || !iso.front) return null;
+    const key = JSON.stringify(world.state.flags);
+    if (!this.frontCache || this.frontCache.iso !== iso || this.frontCache.key !== key) {
+      const list = (safeCall(iso.front, world.api, sceneKit()) || []).map((d) => {
+        const fw = d.fw || 1;
+        const fd = d.fd || 1;
+        return { ...d, fw, fd, x0: Math.round(d.x - fw / 2), y0: Math.round(d.y - fd / 2), z: d.z || 0, layer: d.layer ?? 1 };
+      });
+      list.sort((a, b) => a.x0 + a.fw + a.y0 + a.fd - (b.x0 + b.fw + b.y0 + b.fd) || a.layer - b.layer || a.y - b.y);
+      this.frontCache = { iso, key, list, layer: new StaticLayer(this, list, { pickable: false }) };
+    }
+    return this.frontCache.layer;
   }
 
   // Behind everything: the map's sky (iso.sky: a color, or [top, bottom]
