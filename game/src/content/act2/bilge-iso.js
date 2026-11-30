@@ -154,4 +154,7 @@ const around = splitAround(backdrop(), W, 16);
 const list = base.done().filter((d) => d.f !== 'none');
 // follows: the Bilge doesn't change in Act 2 (Act 4's flood stages and dry Bilge fall back to the converter).
 // The surroundings: the town east and south of the map in front of it (iso.front), the rest behind.
-export const bilgeIso = { scene: () => list, floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around.back, front: () => around.front };
+// footprints: the HARBOR sign's clickable tiles where the iso view draws it (x27-29), off the quay's
+// tip by the exit to the Harbor; the SNES map keeps it at x29-31. The canal's last stretch (canal_26)
+// takes clicks on its water only (rows 7-9), so a click on the bank at the tip walks to the exit.
+export const bilgeIso = { footprints: { sign_harbor: { x: 27 }, canal_26: { h: 3 } }, scene: () => list, floor: base.floorHeight(0), follows: [], sky: ISLAND_SKY, backdrop: () => around.back, front: () => around.front };
