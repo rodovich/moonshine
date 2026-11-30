@@ -143,7 +143,9 @@ export class IsoView {
     if (!out) return k;
     if (k.tx != null && world.map.inBounds(k.tx, k.ty) && world.isExit(k.tx, k.ty)) return k; // an exit's own tile
     const near = k.tx != null && world.map.inBounds(k.tx, k.ty) && Math.abs(k.tx - out[0]) <= 1 && Math.abs(k.ty - out[1]) <= 1;
-    if (k.tx == null || !world.map.inBounds(k.tx, k.ty) || near) return { entity: null, tx: out[0], ty: out[1] };
+    // (Or one nobody can stand on: a tree or a wall in front of the way out.)
+    const solid = k.tx != null && world.map.inBounds(k.tx, k.ty) && world.map.solid(k.tx, k.ty);
+    if (k.tx == null || !world.map.inBounds(k.tx, k.ty) || near || solid) return { entity: null, tx: out[0], ty: out[1] };
     return k;
   }
 

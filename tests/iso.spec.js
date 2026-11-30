@@ -212,10 +212,12 @@ test.describe('isometric view', () => {
     const cases = [
       ['hundred_steps', 6, 1, [[430, 145], [440, 127], [430, 50], [440, 22], [420, 30]], 'lamp_street'],
       ['harbor', 1, 6, [[60, 150], [100, 190], [30, 125]], 'bilge'],
+      // The Square's arch to the Steps, behind the lemon tree (a solid tile in front of it).
+      ['fountain_square', 12, 3, [[422, 115], [380, 130]], 'hundred_steps', 'piano.slid'],
     ];
     const errors = [];
-    for (const [map, x, y, pts, to] of cases) {
-      errors.push(...(await boot(page, `?view=iso&map=${map}&x=${x}&y=${y}&flags=act1.moonrise,act2.started&seed=3`)));
+    for (const [map, x, y, pts, to, more] of cases) {
+      errors.push(...(await boot(page, `?view=iso&map=${map}&x=${x}&y=${y}&flags=act1.moonrise,act2.started${more ? `,${more}` : ''}&seed=3`)));
       await readAll(page);
       await waitIdle(page);
       await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world) && !window.moonshine.view.loading(), null, 15000);
@@ -252,6 +254,10 @@ test.describe('isometric view', () => {
     await waitIdle(page);
     await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world) && !window.moonshine.view.loading(), null, 15000);
     const p = await page.evaluate(() => window.moonshine.display.toClient(430, 50));
+    // The pointer over the way out is a hand, before any click.
+    await page.mouse.move(p.x, p.y);
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.moonshine.display.canvas.style.cursor)).toBe('pointer');
     await page.mouse.click(p.x, p.y);
     await waitFor(page, () => window.moonshine.snapshot().map === 'lamp_street', null, 15000);
     expect(errors).toEqual([]);
