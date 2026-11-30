@@ -19,7 +19,7 @@ export default defineConfig({
   },
   projects: [
     // Everything, including the full story playthroughs (the only place they all run).
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 672 } }, testIgnore: [/mobile\.spec\.js/, /iso(-maps|-void)?\.spec\.js/] },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 672 } }, testIgnore: [/mobile\.spec\.js/, /iso(-maps|-void|-support|-sweep)?\.spec\.js/] },
     // Touch, layout, and audio unlock on a phone.
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /(mobile|iso-perf)\.spec\.js/ },
     // Safari: the engine's focused tests (input, saves, scripts, the isometric
@@ -37,7 +37,7 @@ export default defineConfig({
         screenshot: 'only-on-failure',
         storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'moonshine.view', value: 'iso' }] }] },
       },
-      testMatch: /(opening|act[2-6]|iso|iso-maps|iso-void)\.spec\.js/,
+      testMatch: /(opening|act[2-6]|iso|iso-maps|iso-void|iso-support|iso-sweep)\.spec\.js/,
       grep: [/isometric/, /pointer: (the whole opening|Act 2, the piano first|Act 3|Act 4|Act 5|Act 6)/],
     },
   ],
