@@ -214,6 +214,8 @@ test.describe('isometric view', () => {
       ['harbor', 1, 6, [[60, 150], [100, 190], [30, 125]], 'bilge'],
       // The Square's arch to the Steps, behind the lemon tree (a solid tile in front of it).
       ['fountain_square', 12, 3, [[422, 115], [380, 130]], 'hundred_steps', 'piano.slid'],
+      // The Goat Path's quay running on east past its corner exit to the Bilge.
+      ['goat_path', 10, 41, [[500, 450], [450, 430]], 'bilge'],
     ];
     const errors = [];
     for (const [map, x, y, pts, to, more] of cases) {
@@ -248,6 +250,22 @@ test.describe('isometric view', () => {
       });
       if (floor) expect(floor[0], `${map}: a floor click near the exit`).toEqual(floor[1]);
     }
+    // The last tile before an exit on the edge: a click on its half toward the exit goes through; on its middle, stops there.
+    errors.push(...(await boot(page, '?view=iso&map=lamp_street&x=27&y=12&flags=act1.moonrise,act2.started&seed=3')));
+    await readAll(page);
+    await waitIdle(page);
+    await waitFor(page, () => window.moonshine.view.renderer.sceneReady(window.moonshine.world) && !window.moonshine.view.loading(), null, 15000);
+    const last = await page.evaluate(() => {
+      const g = window.moonshine;
+      const w = g.world;
+      const c = g.view.tileCenter(w, 27, 14);
+      const tap = (x, y) => g.view.towardExit(w, x, y, g.view.pick(w, x, y)); // (as a tap resolves)
+      const far = tap(c.x, c.y + 10); // a third of a tile toward the exit at (27, 15)
+      const mid = tap(c.x, c.y);
+      return { far: [far.tx, far.ty], mid: [mid.tx, mid.ty] };
+    });
+    expect(last.far).toEqual([27, 15]);
+    expect(last.mid).toEqual([27, 14]);
     // Walking: one click high on the Steps' flight takes her to Lamp Street.
     errors.push(...(await boot(page, '?view=iso&map=hundred_steps&x=6&y=1&flags=act1.moonrise,act2.started&seed=3')));
     await readAll(page);

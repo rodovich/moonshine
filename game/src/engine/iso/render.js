@@ -1061,7 +1061,8 @@ export class IsoRenderer {
     if (!sheet) return;
     const f = sheet.m.anims && sheet.m.anims[d.f] ? sheet.frameAt(d.f, ms) : sheet.frame(d.f);
     if (!f) {
-      if (!warnedFrames.has(`${d.s}:${d.f}`)) { warnedFrames.add(`${d.s}:${d.f}`); console.warn(`[iso art] no frame ${d.s}:${d.f}`); }
+      // (Until its sheet has loaded every frame is missing: only warn after.)
+      if (sheet.ready && !warnedFrames.has(`${d.s}:${d.f}`)) { warnedFrames.add(`${d.s}:${d.f}`); console.warn(`[iso art] no frame ${d.s}:${d.f}`); }
       return;
     }
     const q = proj(d.x, d.y, d.z, this.ox);

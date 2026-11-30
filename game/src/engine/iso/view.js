@@ -149,6 +149,33 @@ export class IsoView {
     return k;
   }
 
+  // What a tap or click at a screen point means: pick(), then towardExit().
+  tapPick(world, sx, sy) {
+    return this.towardExit(world, sx, sy, this.pick(world, sx, sy));
+  }
+
+  // A click on the half of a tile toward an exit on the map's edge right
+  // beside it (the stair's last step before the way out) goes through.
+  // Applied to taps (control.js), not to pick(): the tile is still that tile.
+  towardExit(world, sx, sy, k) {
+    const m = world.map;
+    if (k.entity || k.tx == null || !m.inBounds(k.tx, k.ty) || world.isExit(k.tx, k.ty)) return k;
+    const r = this.renderer;
+    const z = r.floorZ(world, k.tx + 0.5, k.ty + 0.5);
+    const g = unproj(sx + world.cam.x, sy + world.cam.y, z, r.ox);
+    const fx = g.gx - (k.tx + 0.5);
+    const fy = g.gy - (k.ty + 0.5);
+    for (const [dx, dy] of [[0, -1], [-1, 0], [0, 1], [1, 0]]) {
+      const ex = k.tx + dx;
+      const ey = k.ty + dy;
+      if (!m.inBounds(ex, ey) || !world.isExit(ex, ey)) continue;
+      // (An exit on the edge, leading off the map that way.)
+      const onEdge = (dy === -1 && ey === 0) || (dx === -1 && ex === 0) || (dy === 1 && ey === m.h - 1) || (dx === 1 && ex === m.w - 1);
+      if (onEdge && fx * dx + fy * dy > 0.2) return { entity: null, tx: ex, ty: ey };
+    }
+    return k;
+  }
+
   // The exit tile a screen point leads to, if, on the ground at that exit's
   // height (or up to 480 px above it past a north or west edge, where the
   // way on climbs, or below it past a south or east edge, where it drops),
@@ -164,29 +191,30 @@ export class IsoView {
       if (ex.x == null || ex.y == null) continue;
       const w = ex.w || 1;
       const h = ex.h || 1;
-      // Which edge it's on, and so which way is out.
-      const side = ex.y === 0 ? 'n' : ex.x === 0 ? 'w' : ex.y + h === m.h ? 's' : ex.x + w === m.w ? 'e' : null;
-      if (!side) continue;
-      // The way on may climb or drop (a stair out of view): try the ground
-      // at heights round the exit's floor.
-      const z0 = r.floorZ(world, ex.x + 0.5, ex.y + 0.5);
-      const a0 = side === 'n' || side === 's' ? ex.x : ex.y;
-      const a1 = a0 + (side === 'n' || side === 's' ? w : h);
-      // Past a north or west edge the way on leaves up the screen, so it
-      // climbs (or is level); past a south or east edge it drops.
-      const up = side === 'n' || side === 'w';
-      for (let step = 0; step <= 26; step++) {
-        const dz = (up ? 1 : -1) * (step * 20 - 40);
-        const g = unproj(sx + world.cam.x, sy + world.cam.y, z0 + dz, r.ox);
-        const along = side === 'n' || side === 's' ? g.gx : g.gy;
-        if (along < a0 - 1 || along > a1 + 1) continue;
-        const past = side === 'n' ? -g.gy : side === 'w' ? -g.gx : side === 's' ? g.gy - m.h : g.gx - m.w;
-        if (past <= 0 || past > 12) continue;
-        const score = past + Math.abs(dz) / 80; // (nearer, and nearer level, first)
-        if (score < bestD) {
-          bestD = score;
-          const t = Math.min(a1 - 1, Math.max(a0, Math.floor(along)));
-          best = side === 'n' ? [t, ex.y] : side === 's' ? [t, ex.y + h - 1] : side === 'w' ? [ex.x, t] : [ex.x + w - 1, t];
+      // Which edges it's on (a corner exit is on two), and so which ways are out.
+      const sides = [ex.y === 0 && 'n', ex.x === 0 && 'w', ex.y + h === m.h && 's', ex.x + w === m.w && 'e'].filter(Boolean);
+      for (const side of sides) {
+        // The way on may climb or drop (a stair out of view): try the ground
+        // at heights round the exit's floor.
+        const z0 = r.floorZ(world, ex.x + 0.5, ex.y + 0.5);
+        const a0 = side === 'n' || side === 's' ? ex.x : ex.y;
+        const a1 = a0 + (side === 'n' || side === 's' ? w : h);
+        // Past a north or west edge the way on leaves up the screen, so it
+        // climbs (or is level); past a south or east edge it drops.
+        const up = side === 'n' || side === 'w';
+        for (let step = 0; step <= 26; step++) {
+          const dz = (up ? 1 : -1) * (step * 20 - 40);
+          const g = unproj(sx + world.cam.x, sy + world.cam.y, z0 + dz, r.ox);
+          const along = side === 'n' || side === 's' ? g.gx : g.gy;
+          if (along < a0 - 1 || along > a1 + 1) continue;
+          const past = side === 'n' ? -g.gy : side === 'w' ? -g.gx : side === 's' ? g.gy - m.h : g.gx - m.w;
+          if (past <= 0 || past > 12) continue;
+          const score = past + Math.abs(dz) / 80; // (nearer, and nearer level, first)
+          if (score < bestD) {
+            bestD = score;
+            const t = Math.min(a1 - 1, Math.max(a0, Math.floor(along)));
+            best = side === 'n' ? [t, ex.y] : side === 's' ? [t, ex.y + h - 1] : side === 'w' ? [ex.x, t] : [ex.x + w - 1, t];
+          }
         }
       }
     }
@@ -214,7 +242,7 @@ export class IsoView {
   // Can a click reach this tile (is any of it visible)?
   clickable(world, tx, ty) {
     const q = this.tileToScreen(world, tx, ty);
-    const k = this.pick(world, q.x, q.y);
+    const k = this.tapPick(world, q.x, q.y);
     if (k.entity) return k.entity.occupies(tx, ty);
     return k.tx === tx && k.ty === ty;
   }
@@ -242,7 +270,7 @@ export class IsoView {
       for (const up of [12, 20, 28, 6]) {
         const q = proj(tx + 0.5, ty + 1, cell.z + up, r.ox);
         const p = { x: q.x - world.cam.x, y: q.y - world.cam.y }; // the middle of its south face
-        const k = this.pick(world, p.x, p.y);
+        const k = this.tapPick(world, p.x, p.y);
         if (k.entity ? k.entity.occupies(tx, ty) : k.tx === tx && k.ty === ty) return p;
       }
     }
@@ -254,8 +282,21 @@ export class IsoView {
     }
     pts.sort((a, b) => Math.hypot(a[0] / 2, a[1]) - Math.hypot(b[0] / 2, b[1]));
     for (const [dx, dy] of pts) {
-      const k = this.pick(world, c.x + dx, c.y + dy);
+      const k = this.tapPick(world, c.x + dx, c.y + dy);
       if (k.entity ? k.entity.occupies(tx, ty) : k.tx === tx && k.ty === ty) return { x: c.x + dx, y: c.y + dy };
+    }
+    // An exit hidden behind what's drawn over it (an arch, a tree): the way
+    // out beyond it, which a click also takes (pick, exitBeyond), nearest first.
+    if (world.isExit(tx, ty)) {
+      for (let rad = 8; rad <= 160; rad += 8) {
+        for (let a = 0; a < 16; a++) {
+          const x = c.x + Math.cos((a / 16) * Math.PI * 2) * rad;
+          const y = c.y + Math.sin((a / 16) * Math.PI * 2) * rad;
+          if (!this.onScreen({ x, y })) continue;
+          const k = this.tapPick(world, x, y);
+          if (!k.entity && k.tx === tx && k.ty === ty) return { x, y };
+        }
+      }
     }
     return c;
   }

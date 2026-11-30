@@ -274,7 +274,17 @@ async function ptrGo(page, to) {
   for (let tries = 0; tries < 4; tries++) {
     a = await exitApproach(page, to);
     if (!a) throw new Error(`no way to ${to} from ${(await snap(page)).map}`);
-    await ptrWalk(page, a.x, a.y);
+    // (In the isometric view a tile right beside an exit on the map's edge
+    // may show only its half toward the exit, where a click goes through:
+    // then click the exit itself, as a player would.)
+    const [ex, ey] = [a.x + DIRS[a.dir][0], a.y + DIRS[a.dir][1]];
+    if (!(await onScreen(page, a.x, a.y)) && (await onScreen(page, ex, ey))) break;
+    try {
+      await ptrWalk(page, a.x, a.y);
+    } catch (err) {
+      if (/no on-screen step/.test(err.message) && (await onScreen(page, ex, ey))) break;
+      throw err;
+    }
     const s = await snap(page);
     if (s.x === a.x && s.y === a.y && !s.text && !s.busy) break;
     // A line on the way (a trigger): read it and carry on.
