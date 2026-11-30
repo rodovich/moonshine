@@ -156,9 +156,10 @@ const MAX_CANVASES = 256; // across all layers (256 KB each: 64 MB at most), old
 const canvasLru = new Map(); // canvas -> { tile, key }, in last-used order
 
 class StaticLayer {
-  constructor(renderer, list, { bleed = false, pickable = true } = {}) {
+  constructor(renderer, list, { bleed = false, pickable = true, unpickable = null } = {}) {
     this.r = renderer;
     this.list = list;
+    this.unpickable = unpickable; // (drawables drawn here that take no clicks: the backdrop)
     this.bleed = bleed; // floors (layer 0) bleed a pixel up and down underneath (seams)
     this.pickable = pickable;
     this.items = null;
@@ -207,6 +208,12 @@ class StaticLayer {
     return true;
   }
 
+  // The pieces that take clicks (not the unpickable ones), once.
+  clickable() {
+    if (!this.pickItems) this.pickItems = this.unpickable ? this.items.filter((it) => !this.unpickable.has(it.d)) : this.items;
+    return this.pickItems;
+  }
+
   frameOf(it, ms) {
     return it.anim ? it.sheet.frameAt(it.anim, ms) || it.f : it.f;
   }
@@ -249,6 +256,24 @@ class StaticLayer {
       if (job.i < job.steps.length && performance.now() > deadline) return null;
     }
     t.jobs.delete(key);
+    // What it actually covers (a tile of the front layer or the backdrop is
+    // often mostly clear): blit() copies only that, and nothing if it's empty.
+    const data = job.g.getImageData(0, 0, CHUNK, CHUNK).data;
+    let bx0 = CHUNK;
+    let by0 = CHUNK;
+    let bx1 = -1;
+    let by1 = -1;
+    for (let y = 0; y < CHUNK; y++) {
+      const row = y * CHUNK * 4;
+      for (let x = 0; x < CHUNK; x++) {
+        if (!data[row + x * 4 + 3]) continue;
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y;
+        by1 = y;
+      }
+    }
+    job.c.box = bx1 < 0 ? null : [bx0, by0, bx1 + 1 - bx0, by1 + 1 - by0];
     t.canvases.set(key, job.c);
     return job.c;
   }
@@ -289,7 +314,17 @@ class StaticLayer {
     const cx = this.r.cx;
     const cy = this.r.cy;
     this.each(0, (t) => {
-      ctx.drawImage(this.canvas(t, ms), t.X * CHUNK - cx, t.Y * CHUNK - cy);
+      const c = this.canvas(t, ms);
+      const b = c.box;
+      if (!b) return;
+      // Only the part that's drawn and on screen.
+      const dx = t.X * CHUNK - cx;
+      const dy = t.Y * CHUNK - cy;
+      const x0 = Math.max(b[0], -dx);
+      const y0 = Math.max(b[1], -dy);
+      const x1 = Math.min(b[0] + b[2], ISO_W - dx);
+      const y1 = Math.min(b[1] + b[3], ISO_H - dy);
+      if (x1 > x0 && y1 > y0) ctx.drawImage(c, x0, y0, x1 - x0, y1 - y0, dx + x0, dy + y0, x1 - x0, y1 - y0);
     });
   }
 
@@ -297,7 +332,7 @@ class StaticLayer {
   place(ms) {
     const cx = this.r.cx;
     const cy = this.r.cy;
-    for (const it of this.items) {
+    for (const it of this.clickable()) {
       const f = this.frameOf(it, ms);
       const x = Math.round(it.qx - f.ax) - cx;
       const y = Math.round(it.qy - f.ay) - cy;
@@ -337,8 +372,8 @@ class StaticLayer {
 
   // Click targets for the pieces on screen, in order (but not `skip`'s entries).
   hits(skip = null) {
-    for (const it of this.items) {
-      if (!it.d.rect || (skip && skip.has(it.e))) continue;
+    for (const it of this.clickable()) {
+      if (!it.d.rect || (skip && skip.has(it.e)) || (this.unpickable && this.unpickable.has(it.d))) continue;
       this.r.hits.push({ type: 'd', d: it.d, rect: it.d.rect, strip: it.strip });
     }
   }
@@ -515,10 +550,13 @@ export class IsoRenderer {
     if (scene) {
       // Floors and decals on them (layer < 0.1) go down before anything
       // stands on them, as a static layer (see StaticLayer).
-      if (!this.floorCache || this.floorCache.scene !== scene) {
+      // The backdrop goes in the same tiles, under the floors: one copy for
+      // both (it's under everything the scene stands, and characters, anyway).
+      const back = this.backdropList(world);
+      if (!this.floorCache || this.floorCache.scene !== scene || this.floorCache.back !== back) {
         const fkey = (d) => d.layer * 1e5 + d.x0 + d.fw - 1 + d.y0 + d.fd - 1;
         const floors = scene.filter((d) => d.layer < 0.1).sort((a, b) => fkey(a) - fkey(b) || a.y - b.y);
-        this.floorCache = { scene, layer: new StaticLayer(this, floors, { bleed: true }) };
+        this.floorCache = { scene, back, layer: new StaticLayer(this, [...(back || []), ...floors], { bleed: true, unpickable: new Set(back || []) }) };
       }
       // The rest of the scene, sorted once per scene; each frame takes the
       // pieces whose art (or cast shadow) reaches the screen.
@@ -799,8 +837,26 @@ export class IsoRenderer {
     // Draw ahead what the next frames will need, in a little of this one's time.
     const deadline = Math.max(this.frameStart + PREFETCH_UNTIL_MS, performance.now() + PREFETCH_MIN_MS);
     if (scene) this.floorCache.layer.prefetch(ms, deadline);
-    if (this.backdropCache && this.backdropCache.iso === world.mapDef.iso) this.backdropCache.layer.prefetch(ms, deadline);
+    if (!scene && this.backdropCache && this.backdropCache.iso === world.mapDef.iso) this.backdropCache.layer.prefetch(ms, deadline);
     if (front) front.prefetch(ms, deadline);
+  }
+
+  // The map's backdrop pieces (iso.backdrop), sorted back to front, for its
+  // flags (cached); null if it has none.
+  backdropList(world) {
+    const iso = world.mapDef.iso;
+    if (!iso || !iso.backdrop) return null;
+    const key = JSON.stringify(world.state.flags);
+    if (!this.backdropCache || this.backdropCache.iso !== iso || this.backdropCache.key !== key) {
+      const list = (safeCall(iso.backdrop, world.api, sceneKit()) || []).map((d) => {
+        const fw = d.fw || 1;
+        const fd = d.fd || 1;
+        return { ...d, fw, fd, x0: Math.round(d.x - fw / 2), y0: Math.round(d.y - fd / 2), z: d.z || 0, layer: d.layer ?? 1 };
+      });
+      list.sort((a, b) => a.x0 + a.fw + a.y0 + a.fd - (b.x0 + b.fw + b.y0 + b.fd) || a.layer - b.layer);
+      this.backdropCache = { iso, key, list, layer: new StaticLayer(this, list, { pickable: false }) };
+    }
+    return this.backdropCache.list;
   }
 
   // The map's front layer (iso.front: (g, kit) => drawables, placed like a
@@ -831,17 +887,9 @@ export class IsoRenderer {
   drawUnder(ctx, world, ms) {
     const iso = world.mapDef.iso;
     if (!iso) return false;
-    if (iso.backdrop) {
-      const key = JSON.stringify(world.state.flags);
-      if (!this.backdropCache || this.backdropCache.iso !== iso || this.backdropCache.key !== key) {
-        const list = (safeCall(iso.backdrop, world.api, sceneKit()) || []).map((d) => {
-          const fw = d.fw || 1;
-          const fd = d.fd || 1;
-          return { ...d, fw, fd, x0: Math.round(d.x - fw / 2), y0: Math.round(d.y - fd / 2), z: d.z || 0, layer: d.layer ?? 1 };
-        });
-        list.sort((a, b) => a.x0 + a.fw + a.y0 + a.fd - (b.x0 + b.fw + b.y0 + b.fd) || a.layer - b.layer);
-        this.backdropCache = { iso, key, list, layer: new StaticLayer(this, list, { pickable: false }) };
-      }
+    // (With a scene, the backdrop is in the floors' tiles.)
+    if (iso.backdrop && !this.sceneFor(world)) {
+      this.backdropList(world);
       this.backdropCache.layer.draw(ctx, ms);
     }
     // Far scenery (a skyline, a headland): frames placed on the screen,
