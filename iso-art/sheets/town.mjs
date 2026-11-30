@@ -25,6 +25,8 @@
 //   Roof props: roof_chimney_0/1, roof_basin, roof_tank, roof_hatch (house() scatters them on flat roofs)
 //   Flight walls: flight_side (1×1, beside a stairs tile: origin 40 px below the flight's low edge, top sloping with the flight,
 //     a parapet on it), flight_side_foot (the flight's last tile, origin at its low edge), flight_newel (a post at a wall's end)
+//   Retaining dress: retain_cap_<s|e> (top course, coping like the street parapets), retain_pier_<s|e> (a run's end),
+//     rustic_<s|e> (a house's rusticated plinth), blind_arcade_<s|e> (80 px)
 //   Supports (40 px courses, stacked by S.foundation): rubble_<s|e>, base_<plaster>_<s|e> (+ base_<plaster>_s_win),
 //     footing_<s|e> (the foot of a wall, stepped out), arcade_<s|e> (80 px, an arch), pier / pier_cap (freestanding)
 //   Props: lamp, lamp_lit, bench (2×1), pot_geranium, pot_bay, crate, barrel, awning_<coral|blue|green>,
@@ -141,6 +143,16 @@ export default {
     out.push(split('arcade_s', () => T.archWall(), { arcade_s: left }, { trimTop: true, fp: [1, 1], h: 80 }));
     out.push(split('arcade_e', () => place(T.archWall(), { rz: -PI / 2 }), { arcade_e: right }, { trimTop: true, fp: [1, 1], h: 80 }));
     out.push(prop('pier', () => T.pierCourse(), [1, 1], 40), prop('pier_cap', () => T.pierCourse({ cap: true }), [1, 1], 40));
+    // Retaining walls dressed: the top course with a coping matching the street parapets, an end pier,
+    // a rusticated plinth for a house's foot, and a blind arcade (80 px) so a two- or three-storey wall
+    // reads built, not dammed. (Buttresses broke up in the engine's 32 px columns; the arcade does the job.)
+    const tall = (n, h, build, keep) => split(n, build, { [n]: keep }, { trimTop: true, fp: [1, 1], h });
+    out.push(frame('retain_cap_s', () => T.retainCap('s'), { post: POST.arch, fp: [1, 1], h: 40 }), frame('retain_cap_e', () => T.retainCap('e'), { post: POST.arch, fp: [1, 1], h: 40 }));
+    out.push(tall('retain_pier_s', 40, () => T.retainPier('s'), (p, sx) => sx < 12), tall('retain_pier_e', 40, () => T.retainPier('e'), (p, sx) => sx >= -12));
+    out.push(split('rustic', () => T.rusticWall(), { rustic_s: (p, sx) => sx < 2, rustic_e: (p, sx) => sx >= -2 }, { trimTop: false, fp: [1, 1], h: 40 }));
+    for (const f of ['s', 'e']) {
+      out.push(tall(`blind_arcade_${f}`, 80, () => T.blindArcade(f), f === 's' ? left : right));
+    }
     out.push(split('quay', () => T.quayWall(1), { quay_s: left, quay_e: right }, { trimTop: true, fp: [1, 1], h: 40 }));
 
     // ---- Roofs and domes
