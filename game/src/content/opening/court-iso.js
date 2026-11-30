@@ -230,7 +230,7 @@ function surrounds() {
       // Under the court's own row of lower houses too, but not the Squeeze (x15-16), whose stair goes down there.
       for (const [x0, w] of [[-12, 27], [17, 15]]) S.terrace(x0, y, w, 2, { z: base, base: base - 80, walk: false });
       // The Squeeze's stair foot: wall from the next band up to the stair's last step.
-      for (const x of [15, 16]) S.column(x, 25, base - 80, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null);
+      for (const x of [15, 16]) S.column(x, 25, base - 60, [['retain_s', 40], ['retain_s', 40], ['retain_s', 40]], [], null); // up to the last step's base, -80
     }
     else S.terrace(-12, y, W + 24, 2, { z: base, base: base - 80, walk: false });
     if (b) S.lowRoofs(-12, y, W + 24, { z: LOW - 80 * b });
