@@ -1116,3 +1116,79 @@ export function pierCourse({ cap = false } = {}) {
   if (cap) parts.push(boxAt(-0.32, -0.32, 0.86, 0.32, 0.32, 1, limestone('#e2d2b2', { tag: 'wall' }), 0.02));
   return union(parts);
 }
+
+/** Dressed ashlar in 0.4 courses, as the retaining walls (arch.mjs retainingWall), on any face. */
+const ashlarMat = (seed = 21, rustic = false) => mat((x, y, z, lx, ly, lz, nx, ny) => {
+  const u = Math.abs(ny) > Math.abs(nx) ? x : y;
+  const course = Math.floor((z + 100) / 0.4), off = course % 2 ? 0.5 : 0;
+  const bu = (u + 10) * 2 + off, blk = Math.floor(bu), fu = bu - blk, fz = ((z + 100) / 0.4) % 1;
+  const e = Math.min(Math.min(fu, 1 - fu) * 0.5, Math.min(fz, 1 - fz) * 0.4);
+  const c = mix(hex('#c8b090'), hex('#dcc6a2'), hash3(blk, course, seed));
+  // Rusticated: each block's face drafted back toward a deep V joint (the joint band wider, darker).
+  const k = rustic ? (e < 0.03 ? 0.55 : e < 0.06 ? 0.8 : 1) : (e < 0.016 ? 0.72 : 1);
+  return tint(c, k * (0.9 + fbm((u + 0.5) * 8, z * 8, 1, 3, 8) * 0.16));
+}, { tag: 'wall', spec: 0.04 });
+const coping = () => mat('#f4efe4', { tag: 'wall', spec: 0.08 }); // as the street parapets' caps (arch.mjs parapet)
+
+/** A retaining wall's top course with its coping, which matches the street parapets: a white plastered cap proud of the face. */
+export function retainCap(face = 's') {
+  // A strip of wall along the tile's edge, so the top shows only as the coping (the street's floor is
+  // the tile's top; a whole capped block would paint over it). One face per frame: an L on every tile
+  // left a stub of the other face's coping at each tile's end.
+  const st = ashlarMat(), cp = coping();
+  return face === 's'
+    ? union(boxAt(-0.5, 0.3, 0, 0.5, 0.5, 0.84, st), boxAt(-0.5, 0.26, 0.84, 0.5, 0.56, 1, cp, 0.02))
+    : union(boxAt(0.3, -0.5, 0, 0.5, 0.5, 0.84, st), boxAt(0.26, -0.5, 0.84, 0.56, 0.5, 1, cp, 0.02));
+}
+
+/** The end of a retaining wall's run (at its east end, on the south face; at its south end, on the east face): a pier standing proud, capped. */
+export function retainPier(face = 's') {
+  const st = ashlarMat(33);
+  const pier = face === 's' ? boxAt(0.18, -0.5, 0, 0.62, 0.62, 1, st, 0.015) : boxAt(-0.5, 0.18, 0, 0.62, 0.62, 1, st, 0.015);
+  return union(boxAt(-0.5, -0.5, 0, 0.5, 0.5, 1, ashlarMat()), pier);
+}
+
+/** A rusticated plinth course: deep-jointed blocks at a house's foot, where its walls are carried down to the ground. */
+export function rusticWall() {
+  // The plinth's weathered top only as a strip along the face (the wall above sits on the rest).
+  const st = ashlarMat(27, true), lime = limestone('#e2d2b2', { tag: 'wall' });
+  return union(
+    boxAt(-0.5, 0.2, 0, 0.5, 0.5, 0.92, st), boxAt(0.2, -0.5, 0, 0.5, 0.5, 0.92, st),
+    boxAt(-0.5, 0.36, 0.92, 0.54, 0.54, 1, lime, 0.01), boxAt(0.36, -0.5, 0.92, 0.54, 0.54, 1, lime, 0.01),
+  );
+}
+
+/**
+ * A buttressed course of a tall retaining wall: the wall with a battered buttress at the tile's middle,
+ * standing out further toward its foot. top: the buttress's sloped head (its top course).
+ */
+export function buttressWall(face = 's', { top = false } = {}) {
+  const st = ashlarMat(), bt = ashlarMat(41);
+  // A shallow pilaster-buttress: deep, battered buttresses broke up into the engine's 32 px columns.
+  const out = (z) => 0.1 + (1 - z) * 0.03; // how far it stands proud at height z
+  const b = custom((x, y, z) => {
+    const u = face === 's' ? x : y, v = face === 's' ? y : x;
+    const head = top ? 0.9 - (v - 0.5) * 2 : 9; // a short weathered head under the coping
+    return Math.max(Math.abs(u) - 0.17, v - 0.5 - out(z), 0.3 - v, -z, z - 1, z - head);
+  }, face === 's' ? [-0.18, 0.3, 0, 0.18, 0.65, 1] : [0.3, -0.18, 0, 0.65, 0.18, 1], bt);
+  return union(boxAt(-0.5, -0.5, 0, 0.5, 0.5, 1, st), b);
+}
+
+/** Two courses (80 px) of a blind arcade: a round-headed arch recessed into the wall, not open, so a tall wall reads built, not dammed. */
+export function blindArcade(face = 's') {
+  const st = ashlarMat(), lime = limestone('#e2d2b2', { tag: 'wall' });
+  const R = 0.34, spring = 1.05, d = 0.12; // recess depth
+  const shape = (x, y, z) => {
+    const u = face === 's' ? x : y, v = face === 's' ? y : x;
+    const inArch = z < spring ? Math.abs(u) - R : Math.hypot(u, z - spring) - R;
+    return Math.max(inArch, 0.5 - d - v - 0.001, -z + 0.05);
+  };
+  const wall = custom((x, y, z) => Math.max(Math.abs(x) - 0.5, Math.abs(y) - 0.5, -z, z - 2, -shape(x, y, z)), [-0.5, -0.5, 0, 0.5, 0.5, 2], st);
+  const back = mat((x, y, z) => tint(hex('#b8a486'), 0.75 + fbm(x * 8, z * 8, 2, 2) * 0.15), { tag: 'wall', spec: 0.02 });
+  const ring = custom((x, y, z) => {
+    const u = face === 's' ? x : y, v = face === 's' ? y : x;
+    return Math.max(Math.abs(Math.hypot(u, z - spring) - R - 0.06) - 0.06, spring - z, Math.abs(v - 0.49) - 0.02);
+  }, [-0.6, -0.6, spring - 0.05, 0.6, 0.6, spring + 0.6], lime);
+  const recessBack = face === 's' ? boxAt(-R, 0.5 - d - 0.02, 0.05, R, 0.5 - d, spring + R, back) : boxAt(0.5 - d - 0.02, -R, 0.05, 0.5 - d, R, spring + R, back);
+  return union(wall, ring, intersect(recessBack, custom((x, y, z) => { const u = face === 's' ? x : y; return z < spring ? Math.abs(u) - R : Math.hypot(u, z - spring) - R; }, [-0.6, -0.6, 0, 0.6, 0.6, 2], back)));
+}

@@ -366,7 +366,8 @@ export function lighthouse({ t = 0 } = {}) {
 // The Bilge
 
 /** A fish stall (2×2): trestle table at the front with fish on ice, a striped awning on four poles. */
-export function fishStall({ stripe = '#d05848', seed = 1 } = {}) {
+/** part: 'all', 'table' (trestles, fish, basket, slate) or 'awning' (poles, canopy and valance, open beneath). */
+export function fishStall({ stripe = '#d05848', seed = 1, part = 'all' } = {}) {
   const R = rng(seed);
   const tw = wood('#9a7048', { grain: 'x' }), leg = wood('#7a5636', { grain: 'z' });
   const parts = [];
@@ -390,6 +391,7 @@ export function fishStall({ stripe = '#d05848', seed = 1 } = {}) {
   }
   // A basket of fish on the ground, and a hand scale hanging from the front pole.
   parts.push(move(subtract(frustum(0.16, 0.2, 0, 0.24, wood('#b89458', { grain: 'z' }), 0.02), cylinder(0.17, 0.05, 0.4, null)), -0.55, 0.05, 0));
+  const tableEnd = parts.length;
   // Poles and the awning: sloping down to the front, striped along the slope, a scalloped valance.
   const pole = wood('#8a6a48', { grain: 'z' });
   const zb = 2.3, zf = 1.95, yb = -0.92, yf = 0.95;
@@ -410,7 +412,10 @@ export function fishStall({ stripe = '#d05848', seed = 1 } = {}) {
     return Math.max(Math.abs(y - yf - 0.08) - 0.012, Math.abs(x) - 1.02, z - zf + 0.02, hem - z);
   }, [-1.04, yf, zf - 0.35, 1.04, yf + 0.12, zf], canvas));
   // A chalk price slate leaning on the table leg.
+  const awningEnd = parts.length;
   parts.push(place(boxAt(-0.13, -0.01, 0, 0.13, 0.01, 0.32, mat('#2c3038', { tag: 'prop' }), 0.01), { at: [0.55, ty1 + 0.12, 0.02], rx: -0.25 }));
+  if (part === 'table') return union([...parts.slice(0, tableEnd), ...parts.slice(awningEnd)]);
+  if (part === 'awning') return union(parts.slice(tableEnd, awningEnd));
   return union(parts);
 }
 
