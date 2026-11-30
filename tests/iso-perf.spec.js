@@ -5,7 +5,7 @@
 // frame's render. Runs in the desktop project and the phone project (Pixel 7
 // viewport); the throttled test runs Chromium 4x slower, about a mid-range phone.
 import { test, expect } from './fixtures.js';
-import { boot, waitFor } from './helpers.js';
+import { boot, waitFor, readAll, waitIdle } from './helpers.js';
 
 test.use({ realtime: true });
 
@@ -39,6 +39,10 @@ async function survey(page, url) {
   await boot(page, url);
   await waitFor(page, () => { const g = window.moonshine; return g.view.renderer.sceneReady(g.world) && !g.view.loading(); }, null, 30000);
   await page.waitForTimeout(500);
+  // Read through any arrival narration: the frames to time are the ones she
+  // walks in, not ones under a text box (where she can't walk).
+  await readAll(page);
+  await waitIdle(page);
   // The heaviest views: one render from every second walkable tile (after
   // one to draw its tiles' caches, as walking there would have).
   return page.evaluate(() => {
