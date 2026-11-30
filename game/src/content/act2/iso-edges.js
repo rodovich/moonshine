@@ -167,6 +167,34 @@ export function underpin(S, { W, H, floor = 0, floorAt = null }) {
   }
 }
 
+/**
+ * Dress tall south-facing retaining walls (a terrace's town:retain_s courses) as built walls, not
+ * blank ones (the art review): on each tile's stack the top course becomes a coping
+ * (retain_cap_s), and below it each pair of courses becomes one blind-arch course
+ * (blind_arcade_s, 80 px); a stack under three courses is left as it is. Works on a done() list.
+ *   arcadeRetaining(list) -> list
+ */
+export function arcadeRetaining(list) {
+  const stacks = new Map();
+  for (const d of list) {
+    if (d.s !== 'town' || d.f !== 'retain_s') continue;
+    const k = `${d.x},${d.y}`;
+    if (!stacks.has(k)) stacks.set(k, []);
+    stacks.get(k).push(d);
+  }
+  const drop = new Set(), swap = new Map();
+  for (const st of stacks.values()) {
+    if (st.length < 3) continue;
+    st.sort((a, b) => b.z - a.z); // top first
+    swap.set(st[0], 'retain_cap_s');
+    for (let i = 1; i + 1 < st.length; i += 2) {
+      swap.set(st[i + 1], 'blind_arcade_s'); // the lower course of the pair carries the 80 px arch
+      drop.add(st[i]);
+    }
+  }
+  return list.filter((d) => !drop.has(d)).map((d) => (swap.has(d) ? { ...d, f: swap.get(d) } : d));
+}
+
 /** Open water over a rectangle of tiles at height z (the town kit's water, by position). */
 export function seaBeyond(S, { x0, x1, y0, y1, z = -40 }) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) S.add('town', 'water', x, y, z, 1, 1, 0);

@@ -13,7 +13,7 @@
 // (x6-7, rows 0-6) up to Lamp Street, 1120 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBlocks, townSlope, underpin, ISLAND_SKY, splitAround } from './iso-edges.js';
+import { townBlocks, townSlope, underpin, arcadeRetaining, ISLAND_SKY, splitAround } from './iso-edges.js';
 import { composeSteps, STEPS_LAYOUT } from './steps.js';
 
 const W = 16;
@@ -142,7 +142,8 @@ function build(g) {
   underpin(S, { W, H: 42, floor: 0 });
 
   // The flights' steps are the landmark's (moon-eyes in some risers), not the kit's plain stairs.
-  return S.done().map((d) => {
+  // The landings' tall retaining walls dressed with a coping and blind arches (the art review).
+  return arcadeRetaining(S.done()).map((d) => {
     if (d.s !== 'town' || d.f !== 'stairs_down') return d;
     const x = Math.floor(d.x), y = Math.floor(d.y);
     const f = flightAt(x, y);
