@@ -150,14 +150,49 @@ export function underpin(S, { W, H, floor = 0, floorAt = null }) {
     let rest = z - ground;
     const pl = plaster.get(y);
     if (pl) {
-      for (let k = 0; rest >= 96; k++, rest -= 96) faces.push([`u_${pl}_e_${k % 2 ? 'plain' : 'window'}`, 96]);
+      // A house: its walls carried down as storeys of the same plaster, a rusticated plinth at the foot.
+      for (let k = 0; rest >= 136; k++, rest -= 96) faces.push([`u_${pl}_e_${k % 2 ? 'plain' : 'window'}`, 96]);
+      if (rest >= 40) { faces.push(['rustic_e', 40]); rest -= 40; }
+    } else {
+      // A street or landing edge: a coping at the top, then a blind arcade down the height so a tall
+      // wall reads built, not a dam (the art review), the rest in ashlar courses.
+      if (rest >= 40) { faces.push(['retain_cap_e', 40]); rest -= 40; }
+      for (; rest >= 120; rest -= 80) faces.push(['blind_arcade_e', 80]);
     }
     for (; rest > 0; rest -= 40) faces.push(['retain_e', 40]);
-    // Stacked from the ground up: the ashlar courses at the foot, the storeys above them.
+    // Stacked from the ground up: the courses at the foot first.
     faces.reverse();
     const total = faces.reduce((n, [, h]) => n + h, 0);
     S.column(x, y, z - total, [], faces, null);
   }
+}
+
+/**
+ * Dress tall south-facing retaining walls (a terrace's town:retain_s courses) as built walls, not
+ * blank ones (the art review): on each tile's stack the top course becomes a coping
+ * (retain_cap_s), and below it each pair of courses becomes one blind-arch course
+ * (blind_arcade_s, 80 px); a stack under three courses is left as it is. Works on a done() list.
+ *   arcadeRetaining(list) -> list
+ */
+export function arcadeRetaining(list) {
+  const stacks = new Map();
+  for (const d of list) {
+    if (d.s !== 'town' || d.f !== 'retain_s') continue;
+    const k = `${d.x},${d.y}`;
+    if (!stacks.has(k)) stacks.set(k, []);
+    stacks.get(k).push(d);
+  }
+  const drop = new Set(), swap = new Map();
+  for (const st of stacks.values()) {
+    if (st.length < 3) continue;
+    st.sort((a, b) => b.z - a.z); // top first
+    swap.set(st[0], 'retain_cap_s');
+    for (let i = 1; i + 1 < st.length; i += 2) {
+      swap.set(st[i + 1], 'blind_arcade_s'); // the lower course of the pair carries the 80 px arch
+      drop.add(st[i]);
+    }
+  }
+  return list.filter((d) => !drop.has(d)).map((d) => (swap.has(d) ? { ...d, f: swap.get(d) } : d));
 }
 
 /** Open water over a rectangle of tiles at height z (the town kit's water, by position). */

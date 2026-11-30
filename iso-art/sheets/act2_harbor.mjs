@@ -91,6 +91,8 @@ export default {
     for (const [n, c] of [['fish_stall', '#d05848'], ['fish_stall_blue', '#3870c8'], ['fish_stall_green', '#78a870']]) {
       out.push(prop(`${n}_table`, () => move(H.fishStall({ stripe: c, part: 'table' }), 0, -0.5, 0), [2, 1], 44));
       out.push(prop(`${n}_awning`, () => H.fishStall({ stripe: c, part: 'awning' }), [2, 2], 96));
+      // Over the table's row only (2×1, at the table's tiles): the stall's back row left open.
+      out.push(prop(`${n}_awning_front`, () => move(H.fishStall({ stripe: c, part: 'awning_front' }), 0, -0.5, 0), [2, 1], 92));
     }
     // The Bilge's mooring posts are the town kit's `town:mooring_post`.
     // The south quay's west end under an ankle-deep flood, and its lapping east edge.

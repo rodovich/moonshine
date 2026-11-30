@@ -83,7 +83,11 @@ function backdrop() {
   townBlocks(B, { x0: 0, x1: W - 1, y0: 15, y1: 16, zTop: -140 });
   townSlope(B, { x0: -10, x1: W + 9, yNear: -1, yFar: -12, zNear: -200, rise: -96 });
   townSlope(B, { x0: -10, x1: W + 9, yNear: 17, yFar: 30, zNear: -220, rise: -96 });
-  townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 16, zTop: -120 });
+  // East: the nearest houses' roofs meet the plaza's edge (rows 6-15), as on Lamp Street (the art
+  // review); beyond them, and along the houses' row, the town falls away.
+  townBlocks(B, { x0: W, x1: W + 1, y0: 6, y1: 15, zTop: 0 });
+  townBlocks(B, { x0: W, x1: W + 1, y0: 0, y1: 5, zTop: -120 });
+  townBlocks(B, { x0: W + 2, x1: W + 9, y0: 0, y1: 16, zTop: -120 });
   townBlocks(B, { x0: -10, x1: -1, y0: 0, y1: 16, zTop: -120 });
   return B.done();
 }

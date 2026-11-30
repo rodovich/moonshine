@@ -366,7 +366,7 @@ export function lighthouse({ t = 0 } = {}) {
 // The Bilge
 
 /** A fish stall (2×2): trestle table at the front with fish on ice, a striped awning on four poles. */
-/** part: 'all', 'table' (trestles, fish, basket, slate) or 'awning' (poles, canopy and valance, open beneath). */
+/** part: 'all', 'table' (trestles, fish, basket, slate), 'awning' (poles, canopy and valance, open beneath) or 'awning_front' (the same over the table's row only). */
 export function fishStall({ stripe = '#d05848', seed = 1, part = 'all' } = {}) {
   const R = rng(seed);
   const tw = wood('#9a7048', { grain: 'x' }), leg = wood('#7a5636', { grain: 'z' });
@@ -394,7 +394,12 @@ export function fishStall({ stripe = '#d05848', seed = 1, part = 'all' } = {}) {
   const tableEnd = parts.length;
   // Poles and the awning: sloping down to the front, striped along the slope, a scalloped valance.
   const pole = wood('#8a6a48', { grain: 'z' });
-  const zb = 2.3, zf = 1.95, yb = -0.92, yf = 0.95;
+  // awning_front: the canopy over the table's row only (its back poles on the row's back edge), so
+  // the row behind is open and someone standing there between two stalls shows.
+  const front = part === 'awning_front';
+  // (Set high, about 2.6 m, so from the camera it clears the head of someone on the row behind:
+  // lower, the Fishmonger between the Bilge's stalls was hidden past the engine's one-third rule.)
+  const zb = front ? 2.7 : 2.3, zf = front ? 2.55 : 1.95, yb = front ? 0.06 : -0.92, yf = 0.95;
   for (const x of [-0.95, 0.95]) for (const [y, z] of [[yb, zb], [yf, zf]]) parts.push(capsule([x, y, 0], [x, y, z], 0.03, pole));
   const st = hex(stripe), wh = hex('#f2ece0');
   const canvas = mat((x, y, z) => {
@@ -415,7 +420,7 @@ export function fishStall({ stripe = '#d05848', seed = 1, part = 'all' } = {}) {
   const awningEnd = parts.length;
   parts.push(place(boxAt(-0.13, -0.01, 0, 0.13, 0.01, 0.32, mat('#2c3038', { tag: 'prop' }), 0.01), { at: [0.55, ty1 + 0.12, 0.02], rx: -0.25 }));
   if (part === 'table') return union([...parts.slice(0, tableEnd), ...parts.slice(awningEnd)]);
-  if (part === 'awning') return union(parts.slice(tableEnd, awningEnd));
+  if (part === 'awning' || part === 'awning_front') return union(parts.slice(tableEnd, awningEnd));
   return union(parts);
 }
 
