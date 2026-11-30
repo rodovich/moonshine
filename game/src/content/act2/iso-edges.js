@@ -39,15 +39,16 @@ export function townAbove(S, { y, x0 = 0, w, z, step = 80, bands = 3 }) {
 /**
  * Bare rock (the art task's crags and rock tops) over a rectangle of tiles, each at the
  * height zAt(x, y), faced down to its south and east neighbors.
- *   rockBeyond(S, { x0, x1, y0, y1, zAt })
+ *   rockBeyond(S, { x0, x1, y0, y1, zAt, bottom })
  */
-export function rockBeyond(S, { x0, x1, y0, y1, zAt }) {
+export function rockBeyond(S, { x0, x1, y0, y1, zAt, bottom = null }) {
   const tops = ['rock_top', 'rock_top_1', 'rock_top_2'];
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const z = zAt(x, y);
-      const s = y < y1 ? zAt(x, y + 1) : z - 120;
-      const e = x < x1 ? zAt(x + 1, y) : z - 120;
+      // The outer rows' faces go down to `bottom` (the ground in front: the sea, say), or 120 px.
+      const s = y < y1 ? zAt(x, y + 1) : bottom ?? z - 120;
+      const e = x < x1 ? zAt(x + 1, y) : bottom ?? z - 120;
       S.cliff(x, y, z, { south: s < z ? s : null, east: e < z ? e : null });
       S.add('act2_harbor', tops[(((x * 7 + y * 3) % 3) + 3) % 3], x, y, z, 1, 1, 0);
     }
@@ -100,6 +101,46 @@ export function townSlope(S, { x0, x1, yNear, yFar, zNear, rise = 96 }) {
     if (dir < 0 ? a < yFar : a > yFar) break;
     const y0 = dir < 0 ? a - 1 : a;
     townBlocks(S, { x0, x1, y0, y1: y0 + 1, zTop: zNear + rise * k });
+  }
+}
+
+/**
+ * Foundations under a map's east edge, so nothing there ends in mid-air (the client: the "floating
+ * city" is the same class of glitch as the void; the engine's nothing-floats check). The town
+ * beside a map is in the backdrop, drawn behind the scene, so it can't hold the edge up: each tile
+ * of the edge column (x = W - 1) carries its own walls down from its lowest piece to the ground in
+ * front, `floor` (or floorAt(y)). A house's wall goes on down as storeys of the same plaster, with
+ * windows, the last part in ashlar courses; anything else (a street, a landing, a quay) gets a
+ * retaining wall. Call it after the scene is built, before done().
+ *   underpin(S, { W, H, floor, floorAt })
+ */
+export function underpin(S, { W, H, floor = 0, floorAt = null }) {
+  const x = W - 1;
+  const low = new Map(), plaster = new Map();
+  for (const d of S.done()) {
+    const x0 = Math.floor(d.x - (d.fw || 1) / 2), y0 = Math.floor(d.y - (d.fd || 1) / 2);
+    if (x < x0 || x > x0 + (d.fw || 1) - 1) continue;
+    for (let y = y0; y <= y0 + (d.fd || 1) - 1; y++) {
+      if (y < 0 || y >= H) continue;
+      if (!low.has(y) || d.z < low.get(y)) low.set(y, d.z);
+      const m = /^[wu]_([a-z0-9]+)_[se]_/.exec(d.f);
+      if (m && d.s === 'town') plaster.set(y, m[1]);
+    }
+  }
+  for (const [y, z] of low) {
+    const ground = floorAt ? floorAt(y) : floor;
+    if (z <= ground) continue;
+    const faces = [];
+    let rest = z - ground;
+    const pl = plaster.get(y);
+    if (pl) {
+      for (let k = 0; rest >= 96; k++, rest -= 96) faces.push([`u_${pl}_e_${k % 2 ? 'plain' : 'window'}`, 96]);
+    }
+    for (; rest > 0; rest -= 40) faces.push(['retain_e', 40]);
+    // Stacked from the ground up: the ashlar courses at the foot, the storeys above them.
+    faces.reverse();
+    const total = faces.reduce((n, [, h]) => n + h, 0);
+    S.column(x, y, z - total, [], faces, null);
   }
 }
 

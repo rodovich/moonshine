@@ -7,7 +7,7 @@
 // behind the terrace to 240.
 
 import { isoScene } from '../iso-kit.js';
-import { rockBeyond, seaBeyond, townBlocks, ISLAND_SKY } from './iso-edges.js';
+import { rockBeyond, seaBeyond, townBlocks, underpin, ISLAND_SKY } from './iso-edges.js';
 
 const W = 32;
 const H2 = 'act2_harbor';
@@ -60,6 +60,8 @@ function build() {
   S.add(H2, 'keyhole', 30, 9, SEA, 2, 1, 0.1);
   // Mott's ferry, the Persistence, alongside (bobbing).
   S.add(H2, 'persistence', 8, 10.1, SEA, 10, 3, 1); // half a tile off the quay, so the hull clears its edge
+  // Foundations down the map's east edge to the ground in front, so nothing there hangs in mid-air.
+  underpin(S, { W, H: 14, floor: -40 });
   return S;
 }
 

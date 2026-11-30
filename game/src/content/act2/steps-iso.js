@@ -13,7 +13,7 @@
 // (x6-7, rows 0-6) up to Lamp Street, 1120 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBlocks, townSlope, ISLAND_SKY } from './iso-edges.js';
+import { townBlocks, townSlope, underpin, ISLAND_SKY } from './iso-edges.js';
 import { composeSteps, STEPS_LAYOUT } from './steps.js';
 
 const W = 16;
@@ -90,7 +90,7 @@ function build(g) {
         const base = last ? z - 40 : z - 80;
         const m = Math.max(0, Math.ceil((base - foot) / 40));
         S.column(fx - 1, y, base - m * 40, [], courses(m), null);
-        S.column(fx + 2, y, base - m * 40, last ? Array.from({ length: m }, () => ['retain_s', 40]) : [], [], null);
+        S.column(fx + 2, y, base - m * 40, last ? Array.from({ length: m }, () => ['retain_s', 40]) : [], courses(m), null);
         for (const x of [fx - 1, fx + 2]) S.add('town', last ? 'flight_side_foot' : 'flight_side', x, y, base, 1, 1, 1);
         void n;
       } else {
@@ -137,6 +137,9 @@ function build(g) {
 
   // ---- Pots and the bench, on their landings.
   S.replay(calls.filter((c) => c.fn !== 'house'), (c) => ({ z: landingZ(c.args[1]) }));
+
+  // Foundations down the map's east edge to the ground in front, so nothing there hangs in mid-air.
+  underpin(S, { W, H: 42, floor: 0 });
 
   // The flights' steps are the landmark's (moon-eyes in some risers), not the kit's plain stairs.
   return S.done().map((d) => {

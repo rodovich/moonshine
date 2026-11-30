@@ -31,7 +31,6 @@ const STATES = [
 // "expected to fail, but passed": take it off this list.
 const PENDING = new Set([
   'cistern_court (dusk)', 'cistern_court (morning)', // the opening's builder
-  'hundred_steps', 'lamp_street', 'harbor', 'crown', 'bilge', // Act 2's builder
 ]);
 
 const only = process.env.VOID_MAPS ? process.env.VOID_MAPS.split(',') : null;

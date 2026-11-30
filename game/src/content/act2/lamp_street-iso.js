@@ -12,7 +12,7 @@
 // eaves at -80.
 
 import { isoScene } from '../iso-kit.js';
-import { stairWell, townBlocks, townSlope, rockBeyond, ISLAND_SKY } from './iso-edges.js';
+import { stairWell, townBlocks, townSlope, rockBeyond, underpin, ISLAND_SKY } from './iso-edges.js';
 import { composeLampStreet } from './lamp_street.js';
 
 const W = 32;
@@ -70,6 +70,8 @@ function build(g) {
     S.stairs(x, 14, { dir: 'down', z: -40 });
     S.stairs(x, 15, { dir: 'down', z: -80 });
   }
+  // Foundations down the map's east edge to the ground in front, so nothing there hangs in mid-air.
+  underpin(S, { W, H: 16, floor: -320 });
   return S;
 }
 

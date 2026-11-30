@@ -9,7 +9,7 @@
 // the stair up to the Square climbs 40 a row to 160 at row 0.
 
 import { isoScene } from '../iso-kit.js';
-import { townBlocks, townSlope, rockBeyond, seaBeyond, ISLAND_SKY } from './iso-edges.js';
+import { townBlocks, townSlope, rockBeyond, seaBeyond, underpin, ISLAND_SKY } from './iso-edges.js';
 import { composeBilge, BILGE_LAYOUT } from './bilge.js';
 
 const W = 32;
@@ -74,6 +74,8 @@ function build() {
     S.prop('cistern', 'parapet_x_n', x, 14, 0); // on the quay's side of its tile
   }
   S.lowRoofs(0, 15, W, { z: -80 });
+  // Foundations down the map's east edge to the ground in front, so nothing there hangs in mid-air.
+  underpin(S, { W, H: 16, floor: -40 });
   return S;
 }
 
@@ -91,7 +93,7 @@ function backdrop() {
   // East, toward the Harbor.
   townBlocks(B, { x0: W, x1: W + 9, y0: 0, y1: 16, zTop: 192 });
   // West: the foot of the Goat Path's cliff, and the sea round it.
-  rockBeyond(B, { x0: -8, x1: -1, y0: -14, y1: 10, zAt: (x, y) => 80 + 40 * Math.max(0, -x - 1) + 20 * Math.max(0, 6 - y) });
+  rockBeyond(B, { x0: -8, x1: -1, y0: -14, y1: 10, zAt: (x, y) => 80 + 40 * Math.max(0, -x - 1) + 20 * Math.max(0, 6 - y), bottom: -40 });
   seaBeyond(B, { x0: -8, x1: -1, y0: 11, y1: 28 });
   return B.done();
 }
