@@ -4,7 +4,7 @@
 // whole frame as a player sees it. Open tests/screenshots/iso-sweep/index.html.
 import { test, expect } from './fixtures.js';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { boot, waitFor } from './helpers.js';
+import { boot, waitFor, readAll, waitIdle } from './helpers.js';
 
 const DIR = 'tests/screenshots/iso-sweep';
 const ACT2 = 'act1.moonrise,act2.started';
@@ -33,6 +33,9 @@ test.describe('isometric view: screenshot sweep', () => {
       const errors = await boot(p, `?view=iso&map=${map}&seed=3${flags ? `&flags=${flags}` : ''}`);
       await waitFor(p, () => { const g = window.moonshine; return g.snapshot().scene === 'world' && !g.view.loading(); }, null, 15000);
       await p.waitForTimeout(300);
+      // Read through any arrival narration, so no text box covers the shots.
+      await readAll(p);
+      await waitIdle(p);
       await waitFor(p, () => { const g = window.moonshine; return g.view.renderer.sceneReady(g.world) && !g.view.loading(); }, null, 15000);
       const shots = await p.evaluate(() => window.moonshine.view.sweep(window.moonshine, window.moonshine.world));
       rmSync(`${DIR}/${stem}`, { recursive: true, force: true });
