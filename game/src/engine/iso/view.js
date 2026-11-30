@@ -5,7 +5,7 @@ import { TILE } from '../tilemap.js';
 import { colorOf, loadSheet } from '../art.js';
 import { safeCall } from '../world.js';
 import { inRect } from '../ui.js';
-import { ISO_W, ISO_H, HW, proj } from './project.js';
+import { ISO_W, ISO_H, HW, proj, unproj } from './project.js';
 import { IsoRenderer } from './render.js';
 import { supportFailures, markFailures } from './support.js';
 import { draftOverrides } from './convert.js';
@@ -133,7 +133,62 @@ export class IsoView {
   }
 
   pick(world, sx, sy) {
-    return this.renderer.pick(world, sx, sy);
+    const k = this.renderer.pick(world, sx, sy);
+    if (k.entity) return k;
+    // A click on the way out drawn past a map's edge (a stair climbing out of
+    // view, a quay running on, an arch): the exit it leads to.
+    // (Only where the click found nothing on the map, or a tile right by that
+    // exit: a raised terrace further in keeps its clicks.)
+    const out = this.exitBeyond(world, sx, sy);
+    if (!out) return k;
+    if (k.tx != null && world.map.inBounds(k.tx, k.ty) && world.isExit(k.tx, k.ty)) return k; // an exit's own tile
+    const near = k.tx != null && world.map.inBounds(k.tx, k.ty) && Math.abs(k.tx - out[0]) <= 1 && Math.abs(k.ty - out[1]) <= 1;
+    if (k.tx == null || !world.map.inBounds(k.tx, k.ty) || near) return { entity: null, tx: out[0], ty: out[1] };
+    return k;
+  }
+
+  // The exit tile a screen point leads to, if, on the ground at that exit's
+  // height (or up to 480 px above it past a north or west edge, where the
+  // way on climbs, or below it past a south or east edge, where it drops),
+  // the point lies past the map's edge right beyond the exit (within its
+  // width and a tile either side, and up to 12 tiles out); else null.
+  exitBeyond(world, sx, sy) {
+    const r = this.renderer;
+    r.model(world);
+    const m = world.map;
+    let best = null;
+    let bestD = Infinity;
+    for (const ex of world.activeExits()) {
+      if (ex.x == null || ex.y == null) continue;
+      const w = ex.w || 1;
+      const h = ex.h || 1;
+      // Which edge it's on, and so which way is out.
+      const side = ex.y === 0 ? 'n' : ex.x === 0 ? 'w' : ex.y + h === m.h ? 's' : ex.x + w === m.w ? 'e' : null;
+      if (!side) continue;
+      // The way on may climb or drop (a stair out of view): try the ground
+      // at heights round the exit's floor.
+      const z0 = r.floorZ(world, ex.x + 0.5, ex.y + 0.5);
+      const a0 = side === 'n' || side === 's' ? ex.x : ex.y;
+      const a1 = a0 + (side === 'n' || side === 's' ? w : h);
+      // Past a north or west edge the way on leaves up the screen, so it
+      // climbs (or is level); past a south or east edge it drops.
+      const up = side === 'n' || side === 'w';
+      for (let step = 0; step <= 26; step++) {
+        const dz = (up ? 1 : -1) * (step * 20 - 40);
+        const g = unproj(sx + world.cam.x, sy + world.cam.y, z0 + dz, r.ox);
+        const along = side === 'n' || side === 's' ? g.gx : g.gy;
+        if (along < a0 - 1 || along > a1 + 1) continue;
+        const past = side === 'n' ? -g.gy : side === 'w' ? -g.gx : side === 's' ? g.gy - m.h : g.gx - m.w;
+        if (past <= 0 || past > 12) continue;
+        const score = past + Math.abs(dz) / 80; // (nearer, and nearer level, first)
+        if (score < bestD) {
+          bestD = score;
+          const t = Math.min(a1 - 1, Math.max(a0, Math.floor(along)));
+          best = side === 'n' ? [t, ex.y] : side === 's' ? [t, ex.y + h - 1] : side === 'w' ? [ex.x, t] : [ex.x + w - 1, t];
+        }
+      }
+    }
+    return best;
   }
 
   hudHit(world, p) {
