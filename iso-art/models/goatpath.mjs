@@ -96,7 +96,10 @@ export function cap(x, y) {
 
 // ---- The coarse design: rock between the fixed places, relaxed smooth (Laplace) --------------
 
-function design() {
+// variant 'bilge': the same hillside seen from the Bilge (sheet bilgehill), where the ground east
+// of the Goat Path's map (x 15+, from row 28 down, the Bilge's own tiles) is let down below the
+// sea, so the cliff's foot shows its east faces down to the Bilge's quays and canal.
+function design(variant = 'goat') {
   const HN = 2, W2 = (XB - XA) * HN, H2 = (YB - YA) * HN;
   const v = new Float32Array(W2 * H2), fixed = new Uint8Array(W2 * H2);
   for (let j = 0; j < H2; j++) for (let i = 0; i < W2; i++) {
@@ -104,6 +107,7 @@ function design() {
     let f = null;
     if (isWalk(tx, ty)) f = topOf(tx, ty) - (isStep(tx, ty) ? y - ty : 0);
     else if (isQuay(tx, ty)) f = 0;
+    else if (variant === 'bilge' && x >= 15 && y >= 27.5) f = -1.6;
     else if (isYard(tx, ty)) f = 13;
     else if (isView(tx, ty)) f = 9;
     else if (isSeaPt(x, y)) f = -2.6;
@@ -172,11 +176,12 @@ function shapeRock(r, x, y, slope = 2) {
   return g;
 }
 
-let T = null;
-export function terrain() {
-  if (T) return T;
+const TERRAINS = {};
+export function terrain(variant = 'goat') {
+  if (TERRAINS[variant]) return TERRAINS[variant];
+  let T;
   const t0 = Date.now();
-  const R = design();
+  const R = design(variant);
   const G = new Float32Array(NX * NY), ZN = new Uint8Array(NX * NY);
   const RK = new Float32Array(NX * NY); // the rock surface everywhere (before the path's own)
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
@@ -295,6 +300,7 @@ export function terrain() {
   T.objects = scatter(T);
   buildBounds(T);
   T.t = Date.now() - t0;
+  TERRAINS[variant] = T;
   return T;
 }
 
@@ -546,19 +552,25 @@ function proxy(m, tag) {
 let MID = 0;
 const M = (c, o) => { const m = mat(c, o); m.id = MID++; return m; };
 
-export function tagFor(x, y, z) {
+export function tagFor(x, y, z, quayOpen = false) {
   if (z < SEA - 0.005) return 'S';
   const tx = Math.floor(x), ty = Math.floor(y);
   // The quay's top is the town's paving: past the map's edge it's left open for the backdrop's
   // paving; on the map it stays in the tile's piece, which the scene draws under the paving
-  // (so no seam opens between the paving and the rock).
-  if (isQuay(tx, ty) && z > -0.03 && !inMap(tx, ty)) return 'Q';
+  // (so no seam opens between the paving and the rock). quayOpen: always open.
+  if (isQuay(tx, ty) && z > -0.03 && (quayOpen || !inMap(tx, ty))) return 'Q';
   return `${tx},${ty}`;
 }
 
-/** The whole hillside as an SDF node (with { tide } for the cave's water: 0–1, glint). */
-export function hillside({ tide = 0, glint = false } = {}) {
-  const T = terrain();
+/**
+ * The whole hillside as an SDF node (with { tide } for the cave's water: 0–1, glint).
+ * variant: 'goat' (the Goat Path's own) or 'bilge' (seen from the Bilge, see design());
+ * quayOpen: leave every quay top open for the town's paving; sea: an opaque, still sea at
+ * z -40 everywhere the ground doesn't stand (tagged by tile like the ground).
+ */
+export function hillside({ tide = 0, glint = false, variant = 'goat', quayOpen = false, sea = false } = {}) {
+  const T = terrain(variant);
+  const seaM = sea ? seaMaterial(T) : null;
   const TW = XB - XA;
   const groundM = groundMaterial(T), caveM = caveMaterial(), waterM = caveWater(tide);
   const kindM = Object.fromEntries(['gorse', 'thyme', 'grass', 'shrub', 'thrift', 'fern', 'boulder', 'stone'].map((k) => [k, plantMaterial(k)]));
@@ -615,24 +627,35 @@ export function hillside({ tide = 0, glint = false } = {}) {
     if (who) return [db, 'o', who];
     return [d, part, null];
   };
+  const land = (x, y, z) => {
+    if (x < XA || y < YA || x >= XB || y >= YB) return 0.5;
+    let e = z - lv(L0, x, y);
+    if (e > 0.2) return Math.min(e, 4);
+    e = z - lv(L1, x, y);
+    if (e > 0.1) return Math.min(e, 1);
+    e = z - lv(L2, x, y);
+    if (e > 0.05) return Math.min(e, 0.25);
+    return full(x, y, z)[0] * 0.92;
+  };
+  const M2 = 60; // how far the sea runs on past the ground's domain
   return {
-    b: [XA, YA, SEA - 2, XB, YB, T.zmax],
+    b: sea ? [XA - M2, YA - M2, SEA - 2, XB + M2, YB + M2, T.zmax] : [XA, YA, SEA - 2, XB, YB, T.zmax],
     dist(x, y, z) {
-      if (x < XA || y < YA || x >= XB || y >= YB) return 0.5;
-      let e = z - lv(L0, x, y);
-      if (e > 0.2) return Math.min(e, 4);
-      e = z - lv(L1, x, y);
-      if (e > 0.1) return Math.min(e, 1);
-      e = z - lv(L2, x, y);
-      if (e > 0.05) return Math.min(e, 0.25);
-      return full(x, y, z)[0] * 0.92;
+      const d = land(x, y, z);
+      return sea ? Math.min(d, z - SEA) : d;
     },
     near(x, y, z) {
+      if (sea && z - SEA < land(x, y, z)) {
+        const d = z - SEA;
+        if (d < NEAR.d) { NEAR.d = d; NEAR.lx = x; NEAR.ly = y; NEAR.lz = z; NEAR.leaf = proxy(seaM, `${Math.floor(x)},${Math.floor(y)}`); }
+        return d;
+      }
+      if (x < XA || y < YA || x >= XB || y >= YB) return 0.5;
       const [d, part, who] = full(x, y, z);
       if (d < NEAR.d) {
         NEAR.d = d; NEAR.lx = x; NEAR.ly = y; NEAR.lz = z;
         const inCave = part === 'c' || part === 'w' || part === 'l';
-        const tag = inCave ? 'C' : tagFor(x, y, z);
+        const tag = inCave ? 'C' : tagFor(x, y, z, quayOpen);
         const m = part === 'o' ? kindM[who.kind] : part === 'c' ? caveM : part === 'w' ? waterM : part === 'l' ? glintM : groundM;
         NEAR.leaf = proxy(m, tag);
       }
@@ -812,6 +835,23 @@ function plantMaterial(kind) {
     if (vnoise(x * 24 + 3, y * 24, z * 24) > P[3]) return C(P[2]);
     return mix(C(P[0]), C(P[1]), clamp(n * 0.7 + c2 * 0.5, 0, 1));
   }, { tag: 'leaf', spec: 0.08, shin: 12 });
+}
+
+// The still sea for a backdrop (hillside({ sea: true })): deep blue-green, long low swells,
+// paler and foamy where it shallows against the rock.
+function seaMaterial(T) {
+  return M((x, y) => {
+    let c = mix(C('#2f6c7e'), C('#3a7c8e'), vnoise(x * 0.8 + y * 0.3, y * 2.2, 93));
+    if (vnoise(x * 6, y * 14, 95) > 0.78) c = mix(c, C('#7fb2be'), 0.35); // glints on the swells
+    const inside = x >= XA && y >= YA && x < XB && y < YB;
+    if (inside) {
+      const g = sampleG(T.G, x, y);
+      const sh = sstep(SEA - 0.9, SEA - 0.05, g);
+      c = mix(c, C('#4a96a0'), 0.5 * sh);
+      if (g > SEA - 0.12 && vnoise(x * 16, y * 16, 97) > 0.4) c = mix(c, C('#e6eeea'), 0.7);
+    }
+    return c;
+  }, { tag: 'sea', spec: 0.25, shin: 30 });
 }
 
 function caveMaterial() {
