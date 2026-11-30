@@ -249,8 +249,15 @@ export class World {
 
   // Interactable entity at a tile (solid or not).
   interactableAt(x, y) {
-    return this.pickEntity(this.entities.filter((e) => !e.isPlayer && e.visible
-      && e.x <= x && e.y <= y && x < e.x + e.w && y < e.y + e.h && isInteractable(e)));
+    return this.pickEntity(this.entities.filter((e) => !e.isPlayer && e.visible && this.takesClicks(e, x, y) && isInteractable(e)));
+  }
+
+  // Is e there to interact with at tile (x, y)? Its own tiles, unless the
+  // view moves them (the isometric view's iso.footprints).
+  takesClicks(e, x, y) {
+    const view = this.game && this.game.view;
+    if (view && view.occupies) return view.occupies(this, e, x, y);
+    return e.x <= x && e.y <= y && x < e.x + e.w && y < e.y + e.h;
   }
 
   // When several interactable things share a tile: solid things win over
@@ -454,7 +461,7 @@ export class World {
     if (here && (!e || !e.directional)) e = here;
     // Using an item with nothing ahead: whatever she stands on (the hollow
     // step answers the crowbar).
-    if (!e && underfoot) e = this.pickEntity(this.entities.filter((o) => o !== self && !o.isPlayer && o.visible && isInteractable(o) && o.occupies(x, y)));
+    if (!e && underfoot) e = this.pickEntity(this.entities.filter((o) => o !== self && !o.isPlayer && o.visible && isInteractable(o) && this.takesClicks(o, x, y)));
     if (!e) {
       // Nothing ahead: something diagonally ahead (left or right of the tile in front).
       const [px, py] = [dy, dx]; // perpendicular

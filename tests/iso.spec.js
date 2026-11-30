@@ -296,7 +296,8 @@ test.describe('isometric view', () => {
       iso.footprints = null; // (the Bilge's own footprints off: the sign's SNES tiles)
       const before = { tip: at(30, 10), own: [sign.x, sign.w] };
       iso.footprints = { sign_harbor: { x: 27 } }; // (its width stays 3)
-      const after = { tip: at(30, 10), board: at(27, 10), clickable: g.view.clickable(w, 27, 10) };
+      const near = (x, y) => (w.interactableAt(x, y) || {}).id || null; // (what she reads after a walk, or by Z)
+      const after = { tip: at(30, 10), board: at(27, 10), clickable: g.view.clickable(w, 27, 10), tipNear: near(30, 10), boardNear: near(27, 10) };
       iso.footprints = saved;
       return { before, after };
     });
@@ -304,6 +305,8 @@ test.describe('isometric view', () => {
     expect(r.after.tip).not.toBe('sign_harbor');
     expect(r.after.board).toBe('sign_harbor');
     expect(r.after.clickable).toBe(true);
+    expect(r.after.tipNear).not.toBe('sign_harbor');
+    expect(r.after.boardNear).toBe('sign_harbor');
     expect(errors).toEqual([]);
   });
 
