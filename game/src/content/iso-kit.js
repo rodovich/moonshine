@@ -515,11 +515,14 @@ export function isoScene() {
      * retaining stone), 'rubble' (rough stone), 'plaster' (the house's plaster carried down, with the
      * odd small window; give `plaster`), 'arch' (an arcade of round arches 80 px tall where the drop
      * allows, ashlar above and below), or 'rock' (the island's crags, sheet act2_harbor). footing: a
-     * stepped course at the foot (not for rock). Faces are tagged, so done() drops any a floor hides.
+     * stepped course at the foot (not for rock); plinth: 'rustic' for a house's rusticated plinth there
+     * instead. style 'blind': a blind arcade (closed arches) where two courses fit, for tall walls.
+     * cap: the top course with a coping like the street parapets (for a retaining wall under a street).
+     * Faces are tagged, so done() drops any a floor hides.
      */
-    foundation(x0, y0, w, d, { top, ground = 0, style = 'ashlar', plaster = 'white', footing = true } = {}) {
+    foundation(x0, y0, w, d, { top, ground = 0, style = 'ashlar', plaster = 'white', footing = true, cap = false, plinth = null } = {}) {
       const g = typeof ground === 'function' ? ground : () => ground;
-      const course = { ashlar: 'retain', rubble: 'rubble', plaster: `base_${plaster}`, arch: 'retain' }[style] ?? 'retain';
+      const course = { ashlar: 'retain', rubble: 'rubble', plaster: `base_${plaster}`, arch: 'retain', blind: 'retain' }[style] ?? 'retain';
       const faces = (x, y, dir, z0) => {
         const n = Math.max(0, Math.ceil((top - z0) / 40));
         if (!n) return null;
@@ -527,20 +530,23 @@ export function isoScene() {
         const base = top - n * 40;
         const list = [];
         for (let k = 0; k < n; k++) {
-          if (k === 0 && footing && n > 1) { list.push([`footing_${dir}`, 40]); continue; }
-          // An arcade where two courses fit above the footing (one arch per tile), plain courses round it.
-          if (style === 'arch' && k === (footing ? 1 : 0) && n - k >= 2) { list.push([`arcade_${dir}`, 80]); k++; continue; }
+          if (k === 0 && n > 1 && (footing || plinth)) { list.push([plinth === 'rustic' ? `rustic_${dir}` : `footing_${dir}`, 40]); continue; }
+          if (k === n - 1 && cap) { list.push([`retain_cap_${dir}`, 40]); continue; }
+          // An arcade (open, or blind) where two courses fit above the footing, one arch per tile.
+          if ((style === 'arch' || style === 'blind') && k === (footing || plinth ? 1 : 0) && n - k >= 2 + (cap ? 1 : 0)) {
+            list.push([style === 'arch' ? `arcade_${dir}` : `blind_arcade_${dir}`, 80]); k++; continue;
+          }
           const win = style === 'plaster' && dir === 's' && k === n - 2 && hash(x, y, 61) < 0.3;
           list.push([win ? `${course}_s_win` : `${course}_${dir}`, 40]);
         }
         return { base, list };
       };
       for (let x = x0; x < x0 + w; x++) {
-        const y = y0 + d - 1, f = faces(x, y, 's', g(x, y + 1));
+        const y = y0 + d - 1, f = faces(x, y, 's', g(x, y + 1), x - x0);
         if (f) S.column(x, y, f.base, f.list, [], null);
       }
       for (let y = y0; y < y0 + d; y++) {
-        const x = x0 + w - 1, f = faces(x, y, 'e', g(x + 1, y));
+        const x = x0 + w - 1, f = faces(x, y, 'e', g(x + 1, y), y - y0);
         if (f) S.column(x, y, f.base, [], f.list, null);
       }
     },

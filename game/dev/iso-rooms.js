@@ -54,6 +54,10 @@ export const roomsIso = {
     S.floor(30, 9, 2, 2, { z: 80, kind: 'yard' });
     S.foundation(30, 9, 2, 2, { top: 80, ground: 0, style: 'rubble' });
     for (const x of [24, 26]) S.pier(x, 15, { top: 120 });
+    // A tall retaining wall under a raised street: a blind arcade under its coping.
+    S.floor(33, 6, 7, 3, { z: 200, kind: 'pave' });
+    S.foundation(33, 6, 7, 3, { top: 200, ground: 0, style: 'blind', cap: true });
+    S.floor(33, 9, 7, 3, { z: 0, kind: 'pave' });
     return S.done();
   },
 };

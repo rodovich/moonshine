@@ -86,6 +86,12 @@ export default {
     for (let i = 0; i < 3; i++) out.push(arch(`outflow_${i}`, () => H.outflow({ t: i / 3 }), [2, 1], 0));
     // ---- The Bilge
     for (const [n, c] of [['fish_stall', '#d05848'], ['fish_stall_blue', '#3870c8'], ['fish_stall_green', '#78a870']]) out.push(prop(n, () => H.fishStall({ stripe: c }), [2, 2], 96));
+    // The same in two pieces, so someone beside or under a stall is seen rather than shown through it:
+    // <name>_table (2×1, the stall's front row) and <name>_awning (2×2, poles and canopy, open beneath).
+    for (const [n, c] of [['fish_stall', '#d05848'], ['fish_stall_blue', '#3870c8'], ['fish_stall_green', '#78a870']]) {
+      out.push(prop(`${n}_table`, () => move(H.fishStall({ stripe: c, part: 'table' }), 0, -0.5, 0), [2, 1], 44));
+      out.push(prop(`${n}_awning`, () => H.fishStall({ stripe: c, part: 'awning' }), [2, 2], 96));
+    }
     // The Bilge's mooring posts are the town kit's `town:mooring_post`.
     // The south quay's west end under an ankle-deep flood, and its lapping east edge.
     for (let i = 0; i < 3; i++) out.push(floor(`flood_${i}`, () => H.shallowFlood({ t: i / 3 })), floor(`flood_edge_e_${i}`, () => H.shallowFlood({ t: i / 3, edge: 'e' })));
