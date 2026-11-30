@@ -50,7 +50,7 @@ function build() {
   // Fishmonger between the stalls shows (not as a see-through ghost behind a solid stall).
   ['fish_stall', 'fish_stall_blue', 'fish_stall_green'].forEach((f, i) => {
     S.prop(H2, `${f}_table`, STALLS[i], 5, 0, 2, 1);
-    S.prop(H2, `${f}_awning`, STALLS[i], 4, 0, 2, 2);
+    S.prop(H2, `${f}_awning_front`, STALLS[i], 5, 0, 2, 1); // over the table's row only: row 4 between the stalls stays open
   });
   for (const [x, y] of POSTS) S.prop('town', 'mooring_post', x, y, 0);
 
